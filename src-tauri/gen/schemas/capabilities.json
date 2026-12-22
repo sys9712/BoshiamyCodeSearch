@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default capabilities for tray and standalone lookup windows","local":true,"windows":["tray","standalone"],"permissions":["core:default","clipboard-manager:allow-read-text","clipboard-manager:allow-write-text","positioner:default"]}}

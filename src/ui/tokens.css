@@ -1,0 +1,155 @@
+@import "./fonts.css";
+
+:root {
+  color-scheme: light dark;
+
+  --font-sans: "BoshiamySans", "BoshiamyRare", "BoshiamySymbols", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "DejaVu Sans Mono", "Noto Sans Mono", monospace;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  --transition-fast: 150ms ease;
+
+  /* 淺色主題（預設） */
+  --bg-canvas: #faf8f5;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f2efea;
+  --bg-hover: #eae5dd;
+  --text-primary: #1c1917;
+  --text-secondary: #57534e;
+  --border: #e5e0d8;
+  --border-strong: #d4ccc0;
+
+  --accent: #b45309;
+  --accent-fg: #ffffff;
+  --accent-soft: #fef3c7;
+  --accent-soft-fg: #78350f;
+  --ring: #b45309;
+
+  --badge-short-bg: #fce7f0;
+  --badge-short-fg: #9d174d;
+  --badge-supp-bg: #fef3c7;
+  --badge-supp-fg: #92400e;
+
+  --kana-source-bg: #fef3c7;
+  --kana-source-fg: #78350f;
+  --kana-target-bg: #e0f2fe;
+  --kana-target-fg: #075985;
+
+  --counterpart-bg: #ede9e0;
+  --counterpart-fg: #1c1917;
+
+  --zhuyin-bg: #fdefdc;
+  --zhuyin-fg: #6b2f06;
+
+  --glyph-bg: #fdf6ec;
+
+  --danger-bg: #fee2e2;
+  --danger-fg: #991b1b;
+  --danger-border: #fca5a5;
+
+  --toast-bg: #1c1917;
+  --toast-fg: #faf8f5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-canvas: #141210;
+    --bg-surface: #1e1b18;
+    --bg-subtle: #2a2622;
+    --bg-hover: #35302b;
+    --text-primary: #f5f2ee;
+    --text-secondary: #b8b0a6;
+    --border: #36312c;
+    --border-strong: #4a433c;
+
+    --accent: #f59e0b;
+    --accent-fg: #1c1917;
+    --accent-soft: #3b280d;
+    --accent-soft-fg: #fde68a;
+    --ring: #f59e0b;
+
+    --badge-short-bg: #4a192c;
+    --badge-short-fg: #fbcfe8;
+    --badge-supp-bg: #422c08;
+    --badge-supp-fg: #fde68a;
+
+    --kana-source-bg: #3b280d;
+    --kana-source-fg: #fde68a;
+    --kana-target-bg: #0c334d;
+    --kana-target-fg: #bae6fd;
+
+    --counterpart-bg: #332e29;
+    --counterpart-fg: #f5f2ee;
+
+    --zhuyin-bg: #382914;
+    --zhuyin-fg: #fde68a;
+
+    --glyph-bg: #26221e;
+
+    --danger-bg: #451a1a;
+    --danger-fg: #fca5a5;
+    --danger-border: #7f1d1d;
+
+    --toast-bg: #f5f2ee;
+    --toast-fg: #141210;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #141210;
+  --bg-surface: #1e1b18;
+  --bg-subtle: #2a2622;
+  --bg-hover: #35302b;
+  --text-primary: #f5f2ee;
+  --text-secondary: #b8b0a6;
+  --border: #36312c;
+  --border-strong: #4a433c;
+
+  --accent: #f59e0b;
+  --accent-fg: #1c1917;
+  --accent-soft: #3b280d;
+  --accent-soft-fg: #fde68a;
+  --ring: #f59e0b;
+
+  --badge-short-bg: #4a192c;
+  --badge-short-fg: #fbcfe8;
+  --badge-supp-bg: #422c08;
+  --badge-supp-fg: #fde68a;
+
+  --kana-source-bg: #3b280d;
+  --kana-source-fg: #fde68a;
+  --kana-target-bg: #0c334d;
+  --kana-target-fg: #bae6fd;
+
+  --counterpart-bg: #332e29;
+  --counterpart-fg: #f5f2ee;
+
+  --zhuyin-bg: #382914;
+  --zhuyin-fg: #fde68a;
+
+  --glyph-bg: #26221e;
+
+  --danger-bg: #451a1a;
+  --danger-fg: #fca5a5;
+  --danger-border: #7f1d1d;
+
+  --toast-bg: #f5f2ee;
+  --toast-fg: #141210;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
