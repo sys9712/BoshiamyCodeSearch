@@ -255,8 +255,8 @@ export function renderWelcome(): HTMLElement {
     },
     {
       icon: "voice",
-      title: "三種讀音",
-      desc: "每個字同時顯示注音、漢語拼音、通用拼音；破音字會列出多個讀音。",
+      title: "以注音查字與三種讀音",
+      desc: "點擊搜尋欄旁的「ㄅ」展開注音鍵盤，或直接輸入注音查同音字；每個字皆附注音、漢語拼音、通用拼音。",
     },
     {
       icon: "sparkle",
@@ -293,6 +293,20 @@ export function renderNoCodeMatch(query: string): HTMLElement {
   return card;
 }
 
+export function renderNoZhuyinMatch(displayQuery: string): HTMLElement {
+  const card = el("section", "card state-card");
+  card.appendChild(createIcon("searchOff"));
+  card.appendChild(el("h3", "tip-title", `查無注音「${displayQuery}」的字`));
+  card.appendChild(
+    el(
+      "p",
+      "muted-note",
+      "請確認聲母、介音、韻母與聲調組合是否正確，或清除聲調改查全部同音字。",
+    ),
+  );
+  return card;
+}
+
 function makeSection(title: string, items: string[]): HTMLElement {
   const sec = el("section", "dialog-section");
   sec.appendChild(el("h3", undefined, title));
@@ -314,7 +328,7 @@ export function renderAboutDialog(meta: MetaData | null): HTMLDialogElement {
 
   const inner = el("div", "dialog-inner");
   const header = el("header", "dialog-header");
-  const title = el("h2", "dialog-title", "關於嘸蝦米查碼");
+  const title = el("h2", "dialog-title", "關於查蝦米（BCSapp）");
   title.id = "about-dialog-title";
   const closeIconBtn = el("button", "icon-btn");
   closeIconBtn.type = "button";
@@ -328,7 +342,7 @@ export function renderAboutDialog(meta: MetaData | null): HTMLDialogElement {
     el(
       "p",
       undefined,
-      "以字查碼、以碼查字，同時顯示嘸蝦米的輸入碼與注音、漢語拼音、通用拼音三種讀音。所有資料與 WOFF2 字型都打包在本機，可完全離線使用。",
+      "查蝦米（BCSapp / BoshiamyCodeSearch App）：以字查碼、以碼查字、以注音查字，附注音、漢語拼音、通用拼音三種讀音。所有資料與 WOFF2 字型皆打包於本機，可完全離線使用。",
     ),
   );
 
@@ -336,9 +350,10 @@ export function renderAboutDialog(meta: MetaData | null): HTMLDialogElement {
     makeSection("功能", [
       "以字查碼：輸入單字或整段文字，逐字顯示字碼、讀音與字元標註。",
       "以碼查字：輸入嘸蝦米碼（如 OVFF），完全相同者優先，其餘為前綴符合的字；同時查詢繁中、簡中、日文與擴充字。",
+      "以注音查字：點選「ㄅ」展開可收放螢幕注音鍵盤（支援順序分區／標準大千切換），或直接輸入注音查詢同音字與字碼。",
+      "六種外觀主題：暖紙、晴藍、竹青（淺色）與墨硯、夜海、松夜（暗色），可於右上角「設定」隨時切換。",
       "字元標註：繁體字標示「簡」與對應簡體，簡體字標示「繁」與對應繁體，擴充字標示「擴充字」，日文假名標示平假名↔片假名對照；對照字會放大並加上底色。",
-      "點擊字碼徽章或讀音列的複製圖示即可複製。",
-      "「簡碼」為 RIME 碼表中以 ~ 標記的簡碼／替代拆碼；「補充」為僅見於 liu57a 表的字碼；未加標籤者為標準碼。",
+      "點擊字碼徽章或讀音列的複製圖示即可複製。「簡碼」為 RIME ~ 簡碼／替代拆碼；「補充」為僅見於 liu57a 表者；未加標籤者為標準碼。",
     ]),
   );
 

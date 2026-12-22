@@ -1,5 +1,6 @@
 export type WindowMode = "tray" | "standalone" | "web";
-export type ThemePreference = "light" | "dark" | "system";
+export type ThemeId = "paper" | "sky" | "sage" | "ink" | "ocean" | "forest";
+export type ZhuyinLayout = "sequential" | "daqian";
 
 export interface PlatformBridge {
   readonly mode: WindowMode;
@@ -15,11 +16,16 @@ export interface PlatformBridge {
   hideTray(): Promise<void>;
   onFocusRefresh(cb: () => void): () => void;
   onSetQuery(cb: (query: string) => void): () => void;
-  getTheme(): ThemePreference;
-  setTheme(pref: ThemePreference): void;
+  getTheme(): ThemeId | "system";
+  setTheme(pref: ThemeId): void;
+  getZhuyinLayout(): ZhuyinLayout;
+  setZhuyinLayout(layout: ZhuyinLayout): void;
 }
 
-const THEME_KEY = "boshiamy-theme";
+const THEME_KEY = "bcsapp-theme";
+const LEGACY_THEME_KEY = "boshiamy-theme";
+const ZHUYIN_LAYOUT_KEY = "bcsapp-zhuyin-layout";
+const VALID_THEMES = new Set<string>(["paper", "sky", "sage", "ink", "ocean", "forest"]);
 
 function detectTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -31,21 +37,41 @@ function detectMode(isTauri: boolean): WindowMode {
   return modeParam === "tray" ? "tray" : "standalone";
 }
 
-function readStoredTheme(): ThemePreference {
+function readStoredTheme(): ThemeId | "system" {
   try {
-    const raw = localStorage.getItem(THEME_KEY);
-    if (raw === "light" || raw === "dark" || raw === "system") return raw;
+    const raw = localStorage.getItem(THEME_KEY) ?? localStorage.getItem(LEGACY_THEME_KEY);
+    if (raw === "light") return "paper";
+    if (raw === "dark") return "ink";
+    if (raw && VALID_THEMES.has(raw)) return raw as ThemeId;
   } catch {
     // storage may be unavailable in restricted contexts
   }
   return "system";
 }
 
-function writeStoredTheme(pref: ThemePreference): void {
+function writeStoredTheme(pref: ThemeId): void {
   try {
     localStorage.setItem(THEME_KEY, pref);
   } catch {
     // ignore storage failures
+  }
+}
+
+function readStoredZhuyinLayout(): ZhuyinLayout {
+  try {
+    const raw = localStorage.getItem(ZHUYIN_LAYOUT_KEY);
+    if (raw === "daqian" || raw === "sequential") return raw;
+  } catch {
+    // ignore
+  }
+  return "sequential";
+}
+
+function writeStoredZhuyinLayout(layout: ZhuyinLayout): void {
+  try {
+    localStorage.setItem(ZHUYIN_LAYOUT_KEY, layout);
+  } catch {
+    // ignore
   }
 }
 
@@ -140,5 +166,7 @@ export function createPlatformBridge(): PlatformBridge {
     },
     getTheme: readStoredTheme,
     setTheme: writeStoredTheme,
+    getZhuyinLayout: readStoredZhuyinLayout,
+    setZhuyinLayout: writeStoredZhuyinLayout,
   };
 }

@@ -1,7 +1,8 @@
 @import "./fonts.css";
 
-:root {
-  color-scheme: light dark;
+:root,
+html[data-theme="paper"] {
+  color-scheme: light;
 
   --font-sans: "BoshiamySans", "BoshiamyRare", "BoshiamySymbols", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "DejaVu Sans Mono", "Noto Sans Mono", monospace;
@@ -21,7 +22,7 @@
 
   --transition-fast: 150ms ease;
 
-  /* 淺色主題（預設） */
+  /* 1. 暖紙（淺色預設） */
   --bg-canvas: #faf8f5;
   --bg-surface: #ffffff;
   --bg-subtle: #f2efea;
@@ -63,8 +64,98 @@
   --toast-fg: #faf8f5;
 }
 
+/* 2. 晴藍（淺色，呼應新 icon 藍玻璃色系） */
+html[data-theme="sky"] {
+  color-scheme: light;
+  --bg-canvas: #f3f7fc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e8eff8;
+  --bg-hover: #dce7f5;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --border: #d7e2f0;
+  --border-strong: #b9cbe3;
+
+  --accent: #1d4ed8;
+  --accent-fg: #ffffff;
+  --accent-soft: #dbeafe;
+  --accent-soft-fg: #1e3a8a;
+  --ring: #1d4ed8;
+
+  --badge-short-bg: #fce7f3;
+  --badge-short-fg: #9d174d;
+  --badge-supp-bg: #fef3c7;
+  --badge-supp-fg: #92400e;
+
+  --kana-source-bg: #dbeafe;
+  --kana-source-fg: #1e3a8a;
+  --kana-target-bg: #e0f2fe;
+  --kana-target-fg: #0c4a6e;
+
+  --counterpart-bg: #e2e8f0;
+  --counterpart-fg: #0f172a;
+
+  --zhuyin-bg: #e0ecff;
+  --zhuyin-fg: #1e3a8a;
+
+  --glyph-bg: #eff6ff;
+
+  --danger-bg: #fee2e2;
+  --danger-fg: #991b1b;
+  --danger-border: #fca5a5;
+
+  --toast-bg: #0f172a;
+  --toast-fg: #f8fafc;
+}
+
+/* 3. 竹青（淺色，柔和護眼青綠） */
+html[data-theme="sage"] {
+  color-scheme: light;
+  --bg-canvas: #f3f7f4;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e6eee9;
+  --bg-hover: #d8e5dd;
+  --text-primary: #14261e;
+  --text-secondary: #455a50;
+  --border: #d2dfd7;
+  --border-strong: #b2c8bb;
+
+  --accent: #0f766e;
+  --accent-fg: #ffffff;
+  --accent-soft: #ccfbf1;
+  --accent-soft-fg: #115e59;
+  --ring: #0f766e;
+
+  --badge-short-bg: #fce7f0;
+  --badge-short-fg: #9d174d;
+  --badge-supp-bg: #fef3c7;
+  --badge-supp-fg: #92400e;
+
+  --kana-source-bg: #ccfbf1;
+  --kana-source-fg: #115e59;
+  --kana-target-bg: #e0f2fe;
+  --kana-target-fg: #075985;
+
+  --counterpart-bg: #dde8e1;
+  --counterpart-fg: #14261e;
+
+  --zhuyin-bg: #dcf5ed;
+  --zhuyin-fg: #115e59;
+
+  --glyph-bg: #edf7f3;
+
+  --danger-bg: #fee2e2;
+  --danger-fg: #991b1b;
+  --danger-border: #fca5a5;
+
+  --toast-bg: #14261e;
+  --toast-fg: #f3f7f4;
+}
+
+/* 4. 墨硯（暗色預設，暖炭黑） */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
     --bg-canvas: #141210;
     --bg-surface: #1e1b18;
     --bg-subtle: #2a2622;
@@ -107,7 +198,7 @@
   }
 }
 
-html[data-theme="dark"] {
+html[data-theme="ink"] {
   color-scheme: dark;
   --bg-canvas: #141210;
   --bg-surface: #1e1b18;
@@ -150,6 +241,90 @@ html[data-theme="dark"] {
   --toast-fg: #141210;
 }
 
-html[data-theme="light"] {
-  color-scheme: light;
+/* 5. 夜海（暗色，深藍玻璃呼應新 icon） */
+html[data-theme="ocean"] {
+  color-scheme: dark;
+  --bg-canvas: #0f172a;
+  --bg-surface: #172236;
+  --bg-subtle: #22304a;
+  --bg-hover: #2c3e5e;
+  --text-primary: #f1f5f9;
+  --text-secondary: #9fb0c6;
+  --border: #2c3d59;
+  --border-strong: #3e5478;
+
+  --accent: #38bdf8;
+  --accent-fg: #0f172a;
+  --accent-soft: #12334d;
+  --accent-soft-fg: #bae6fd;
+  --ring: #38bdf8;
+
+  --badge-short-bg: #4a1936;
+  --badge-short-fg: #fbcfe8;
+  --badge-supp-bg: #3f2f10;
+  --badge-supp-fg: #fde68a;
+
+  --kana-source-bg: #12334d;
+  --kana-source-fg: #bae6fd;
+  --kana-target-bg: #3b280d;
+  --kana-target-fg: #fde68a;
+
+  --counterpart-bg: #263754;
+  --counterpart-fg: #f1f5f9;
+
+  --zhuyin-bg: #132e4a;
+  --zhuyin-fg: #bae6fd;
+
+  --glyph-bg: #1e2d47;
+
+  --danger-bg: #451a1f;
+  --danger-fg: #fca5a5;
+  --danger-border: #7f1d28;
+
+  --toast-bg: #f1f5f9;
+  --toast-fg: #0f172a;
+}
+
+/* 6. 松夜（暗色，深松綠護眼） */
+html[data-theme="forest"] {
+  color-scheme: dark;
+  --bg-canvas: #0f1814;
+  --bg-surface: #17241e;
+  --bg-subtle: #22342c;
+  --bg-hover: #2d443a;
+  --text-primary: #ecfdf5;
+  --text-secondary: #9bb5a8;
+  --border: #293e35;
+  --border-strong: #3a574b;
+
+  --accent: #34d399;
+  --accent-fg: #0f1814;
+  --accent-soft: #123b2c;
+  --accent-soft-fg: #a7f3d0;
+  --ring: #34d399;
+
+  --badge-short-bg: #4a192f;
+  --badge-short-fg: #fbcfe8;
+  --badge-supp-bg: #3f2e0d;
+  --badge-supp-fg: #fde68a;
+
+  --kana-source-bg: #123b2c;
+  --kana-source-fg: #a7f3d0;
+  --kana-target-bg: #113247;
+  --kana-target-fg: #bae6fd;
+
+  --counterpart-bg: #253b31;
+  --counterpart-fg: #ecfdf5;
+
+  --zhuyin-bg: #13362a;
+  --zhuyin-fg: #a7f3d0;
+
+  --glyph-bg: #1d2e26;
+
+  --danger-bg: #451a1a;
+  --danger-fg: #fca5a5;
+  --danger-border: #7f1d1d;
+
+  --toast-bg: #ecfdf5;
+  --toast-fg: #0f1814;
 }

@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       linux:
-        description: "Build Linux"
+        description: "Build Linux (single binary)"
         type: boolean
         default: true
       windows:
-        description: "Build Windows"
+        description: "Build Windows (single .exe)"
         type: boolean
         default: false
       macos:
@@ -42,12 +42,12 @@ jobs:
           is_tag = os.environ["EVENT_NAME"] == "push"
 
           if is_tag or os.environ.get("BUILD_LINUX") == "true":
-              include.append({"name": "linux", "platform": "ubuntu-24.04", "args": ""})
+              include.append({"name": "linux", "platform": "ubuntu-24.04", "args": "", "os_kind": "linux"})
           if is_tag or os.environ.get("BUILD_WINDOWS") == "true":
-              include.append({"name": "windows", "platform": "windows-latest", "args": ""})
+              include.append({"name": "windows", "platform": "windows-latest", "args": "", "os_kind": "windows"})
           if is_tag or os.environ.get("BUILD_MACOS") == "true":
-              include.append({"name": "macos-arm64", "platform": "macos-latest", "args": "--target aarch64-apple-darwin"})
-              include.append({"name": "macos-x64", "platform": "macos-latest", "args": "--target x86_64-apple-darwin"})
+              include.append({"name": "macos-arm64", "platform": "macos-latest", "args": "--target aarch64-apple-darwin", "os_kind": "macos", "target": "aarch64-apple-darwin"})
+              include.append({"name": "macos-x64", "platform": "macos-latest", "args": "--target x86_64-apple-darwin", "os_kind": "macos", "target": "x86_64-apple-darwin"})
 
           if not include:
               print("::error::請至少勾選一個建置平台（linux / windows / macos）。", file=sys.stderr)
@@ -76,13 +76,13 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.os_kind == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-24.04'
+        if: matrix.os_kind == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev libssl-dev patchelf libxdo-dev file xdg-utils
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev libxdo-dev
 
       - name: Install frontend dependencies and test
         run: |
@@ -93,20 +93,60 @@ jobs:
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Build Tauri bundle
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPIMAGE_EXTRACT_AND_RUN: ${{ matrix.platform == 'ubuntu-24.04' && '1' || '' }}
-        with:
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('BoshiamyAp {0}', github.ref_name) || '' }}
-          releaseDraft: true
-          args: ${{ matrix.args }}
+      - name: Build single Linux binary
+        if: matrix.os_kind == 'linux'
+        run: npm run tauri build -- --no-bundle
 
-      - name: Upload bundle artifacts
+      - name: Build single Windows executable
+        if: matrix.os_kind == 'windows'
+        run: npm run tauri build -- --no-bundle
+
+      - name: Build macOS app archive
+        if: matrix.os_kind == 'macos'
+        run: |
+          npm run tauri build -- --bundles app ${{ matrix.args }}
+          ditto -c -k --keepParent "src-tauri/target/${{ matrix.target }}/release/bundle/macos/BCSapp.app" "BCSapp-${{ matrix.name }}.zip"
+
+      - name: Upload Linux binary
+        if: matrix.os_kind == 'linux'
         uses: actions/upload-artifact@v4
         with:
-          name: boshiamy-${{ matrix.name }}
-          path: src-tauri/target/**/release/bundle/**
+          name: BCSapp-linux
+          path: src-tauri/target/release/bcsapp
           if-no-files-found: error
+
+      - name: Upload Windows executable
+        if: matrix.os_kind == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BCSapp-windows
+          path: src-tauri/target/release/bcsapp.exe
+          if-no-files-found: error
+
+      - name: Upload macOS app zip
+        if: matrix.os_kind == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BCSapp-${{ matrix.name }}
+          path: BCSapp-${{ matrix.name }}.zip
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" artifacts/* \
+            --repo "${{ github.repository }}" \
+            --draft \
+            --title "BCSapp ${{ github.ref_name }}" \
+            --generate-notes

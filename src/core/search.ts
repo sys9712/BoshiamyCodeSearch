@@ -6,7 +6,15 @@ import type {
   CodeSearchResult,
   QueryKind,
   Reading,
+  ZhuyinSearchResult,
 } from "./types";
+import {
+  formatZhuyinCanonical,
+  isZhuyinQuery,
+  parseZhuyinSyllable,
+  stripZhuyinTone,
+  zhuyinToneRank,
+} from "./zhuyin";
 
 const segmenter =
   typeof Intl !== "undefined" && "Segmenter" in Intl
@@ -40,12 +48,21 @@ export function normalizeClipboardText(
   return { text: collapsed, truncated: false };
 }
 
+interface ZhuyinCandidate {
+  datasetIndex: number;
+  toneRank: number;
+  isPrimary: number;
+}
+
 export class SearchService {
   static readonly CODE_CHARS =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz,.'[];";
 
   readonly dataset: UnifiedDataset;
   readonly readings: Map<string, Reading[]>;
+
+  private zhuyinExact?: Map<string, number[]>;
+  private zhuyinBase?: Map<string, number[]>;
 
   constructor(dataset: UnifiedDataset, readings: Map<string, Reading[]>) {
     this.dataset = dataset;
@@ -56,15 +73,19 @@ export class SearchService {
     const text = input.trim();
     if (!text) return "empty";
     let hasCodeChar = false;
+    let allCodeChars = true;
     for (const ch of text) {
       if (SearchService.CODE_CHARS.includes(ch)) {
         hasCodeChar = true;
         continue;
       }
       if (!ch.trim()) continue;
-      return "characters";
+      allCodeChars = false;
+      break;
     }
-    return hasCodeChar ? "code" : "empty";
+    if (allCodeChars && hasCodeChar) return "code";
+    if (isZhuyinQuery(text)) return "zhuyin";
+    return "characters";
   }
 
   lookupCharacters(input: string): CharacterLookup[] {
@@ -120,6 +141,85 @@ export class SearchService {
       totalCharacters: ordered.length,
       hasMore: ordered.length > matches.length,
     };
+  }
+
+  /** 以注音反查字（含嘸蝦米字碼）：有聲調時精確比對，無聲調時依 1→2→3→4→輕聲排序。 */
+  lookupZhuyin(input: string, limit = 50): ZhuyinSearchResult {
+    const parts = parseZhuyinSyllable(input);
+    const { canonical, base, explicitTone, display } = formatZhuyinCanonical(parts);
+    if (!base || limit <= 0) {
+      return { query: canonical, displayQuery: display, matches: [], totalCharacters: 0, hasMore: false };
+    }
+    this.ensureZhuyinIndex();
+    const indices = explicitTone
+      ? (this.zhuyinExact!.get(canonical) ?? [])
+      : (this.zhuyinBase!.get(base) ?? []);
+
+    const matches: CharacterEntry[] = indices.slice(0, limit).map((idx) => {
+      const entry = this.dataset.entryAt(idx);
+      return { ...entry, readings: this.readings.get(entry.char) ?? [] };
+    });
+
+    return {
+      query: canonical,
+      displayQuery: display,
+      matches,
+      totalCharacters: indices.length,
+      hasMore: indices.length > matches.length,
+    };
+  }
+
+  private ensureZhuyinIndex(): void {
+    if (this.zhuyinExact && this.zhuyinBase) return;
+    const exactRaw = new Map<string, ZhuyinCandidate[]>();
+    const baseRaw = new Map<string, ZhuyinCandidate[]>();
+
+    for (const [char, list] of this.readings.entries()) {
+      const datasetIndex = this.dataset.indexOf(char);
+      if (datasetIndex === undefined) continue;
+      list.forEach((reading, i) => {
+        const canonical = reading.zhuyin;
+        const base = stripZhuyinTone(canonical);
+        const cand: ZhuyinCandidate = {
+          datasetIndex,
+          toneRank: zhuyinToneRank(canonical),
+          isPrimary: i === 0 ? 0 : 1,
+        };
+        const exList = exactRaw.get(canonical);
+        if (exList) exList.push(cand);
+        else exactRaw.set(canonical, [cand]);
+
+        const bsList = baseRaw.get(base);
+        if (bsList) bsList.push(cand);
+        else baseRaw.set(base, [cand]);
+      });
+    }
+
+    const dedupeSorted = (list: ZhuyinCandidate[], sortByTone: boolean): number[] => {
+      list.sort((a, b) => {
+        if (sortByTone && a.toneRank !== b.toneRank) return a.toneRank - b.toneRank;
+        if (a.isPrimary !== b.isPrimary) return a.isPrimary - b.isPrimary;
+        return a.datasetIndex - b.datasetIndex;
+      });
+      const out: number[] = [];
+      const seen = new Set<number>();
+      for (const item of list) {
+        if (!seen.has(item.datasetIndex)) {
+          seen.add(item.datasetIndex);
+          out.push(item.datasetIndex);
+        }
+      }
+      return out;
+    };
+
+    this.zhuyinExact = new Map();
+    for (const [k, v] of exactRaw.entries()) {
+      this.zhuyinExact.set(k, dedupeSorted(v, false));
+    }
+    this.zhuyinBase = new Map();
+    for (const [k, v] of baseRaw.entries()) {
+      this.zhuyinBase.set(k, dedupeSorted(v, true));
+    }
   }
 
   private entryForChar(char: string): CharacterEntry | null {

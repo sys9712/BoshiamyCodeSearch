@@ -54,7 +54,7 @@ export interface CharacterLookup {
   entry: CharacterEntry | null;
 }
 
-export type QueryKind = "empty" | "characters" | "code";
+export type QueryKind = "empty" | "characters" | "code" | "zhuyin";
 
 export interface CodeMatch {
   entry: CharacterEntry;
@@ -64,6 +64,14 @@ export interface CodeMatch {
 export interface CodeSearchResult {
   query: string;
   matches: CodeMatch[];
+  totalCharacters: number;
+  hasMore: boolean;
+}
+
+export interface ZhuyinSearchResult {
+  query: string;
+  displayQuery: string;
+  matches: CharacterEntry[];
   totalCharacters: number;
   hasMore: boolean;
 }

@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    boshiamy_ap_lib::run()
+    bcsapp_lib::run()
 }

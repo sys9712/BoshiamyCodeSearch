@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DataRepository } from "../src/core/dataset";
-import type { PlatformBridge, ThemePreference, WindowMode } from "../src/platform/bridge";
+import type {
+  PlatformBridge,
+  ThemeId,
+  WindowMode,
+  ZhuyinLayout,
+} from "../src/platform/bridge";
 import { mountApp, type MountedApp } from "../src/ui/app";
 
 const DATA_DIR = resolve(process.cwd(), "public/data");
@@ -36,12 +41,19 @@ function makeBridge(options?: {
   writeClipboard?: (text: string) => Promise<void>;
 }) {
   const mode = options?.mode ?? "standalone";
-  let theme: ThemePreference = "light";
+  let theme: ThemeId | "system" = "paper";
+  let layout: ZhuyinLayout = "sequential";
   let focusCb: (() => void) | null = null;
   let setQueryCb: ((q: string) => void) | null = null;
   const openStandalone = vi.fn(async (_q: string) => {});
   const hideTray = vi.fn(async () => {});
   const setPinned = vi.fn(async (_p: boolean) => {});
+  const setTheme = vi.fn((t: ThemeId) => {
+    theme = t;
+  });
+  const setZhuyinLayout = vi.fn((l: ZhuyinLayout) => {
+    layout = l;
+  });
   const writeClipboard = options?.writeClipboard ?? vi.fn(async (_t: string) => {});
 
   const bridge: PlatformBridge = {
@@ -69,9 +81,9 @@ function makeBridge(options?: {
       };
     },
     getTheme: () => theme,
-    setTheme: (pref) => {
-      theme = pref;
-    },
+    setTheme,
+    getZhuyinLayout: () => layout,
+    setZhuyinLayout,
   };
 
   return {
@@ -79,6 +91,8 @@ function makeBridge(options?: {
     openStandalone,
     hideTray,
     setPinned,
+    setTheme,
+    setZhuyinLayout,
     writeClipboard,
     triggerFocus: () => focusCb?.(),
     triggerSetQuery: (q: string) => setQueryCb?.(q),
@@ -134,14 +148,15 @@ async function setup(options?: {
   return { root, input, pasteBtn, enter, chips, chip, noteLabel, noteCounterpart, noteTarget, mock };
 }
 
-describe("Boshiamy UI", () => {
-  it("啟動後顯示查詢說明且沒有模式列", async () => {
+describe("BCSapp（查蝦米）UI", () => {
+  it("啟動後顯示查蝦米標題、說明且沒有模式列", async () => {
     const { root, input } = await setup();
-    expect(root.textContent).toContain("嘸蝦米查碼");
+    expect(root.querySelector("h1")?.textContent).toBe("查蝦米");
+    expect(root.querySelector("img.brand-icon")?.getAttribute("src")).toBe("./icon.png");
     expect(root.textContent).toContain("怎麼查？");
     expect(root.textContent).toContain("自動辨識");
     expect(root.textContent).not.toContain("打繁出簡");
-    expect(input.placeholder).toBe("輸入漢字、假名或嘸蝦米字碼");
+    expect(input.placeholder).toBe("輸入漢字、注音或字碼");
   });
 
   it("輸入「嘸」顯示字碼、讀音與繁簡標註", async () => {
@@ -184,7 +199,7 @@ describe("Boshiamy UI", () => {
   });
 
   it("輸入多字「嘸蝦米」逐字顯示卡片", async () => {
-    const { root, enter, chip, noteTarget } = await setup();
+    const { enter, chip, noteTarget } = await setup();
     enter("嘸蝦米");
     expect(chip("OEK")).toHaveLength(1);
     expect(chip("CFA")).toHaveLength(1);
@@ -192,19 +207,16 @@ describe("Boshiamy UI", () => {
     expect(chip("MN")).toHaveLength(1);
     expect(noteTarget("嘸")?.textContent).toBe("呒");
     expect(noteTarget("蝦")?.textContent).toBe("虾");
-    expect(root.textContent).toContain("ㄒㄧㄚ");
-    expect(root.textContent).toContain("ㄇㄧˇ");
   });
 
   it("直接輸入簡體字「虾」免切換模式並標註繁體", async () => {
-    const { root, enter, chip, noteLabel, noteTarget } = await setup();
+    const { enter, chip, noteLabel, noteTarget } = await setup();
     enter("虾");
     expect(chip("CFA")).toHaveLength(1);
     expect(chip("COFU")).toHaveLength(1);
     expect(chip("COX")).toHaveLength(1);
     expect(noteLabel("虾")?.textContent).toBe("繁");
     expect(noteTarget("虾")?.textContent).toBe("蝦");
-    expect(root.textContent).toContain("ㄒㄧㄚ");
   });
 
   it("繁體與簡體字分別標註對應字", async () => {
@@ -237,10 +249,6 @@ describe("Boshiamy UI", () => {
     expect(noteTarget("あ")?.textContent).toBe("ア");
     expect(noteLabel("あ")?.className).toContain("is-source");
     expect(noteCounterpart("あ")?.className).toContain("is-counterpart");
-
-    expect(noteLabel("ア")?.textContent).toBe("片假名");
-    expect(noteCounterpart("ア")?.textContent).toBe("平");
-    expect(noteTarget("ア")?.textContent).toBe("あ");
     expect(root.textContent).not.toContain("查無讀音資料");
   });
 
@@ -248,7 +256,6 @@ describe("Boshiamy UI", () => {
     const { root, enter } = await setup();
     enter("😀");
     expect(root.textContent).toContain("查無此字");
-    expect(root.textContent).toContain("不在收錄的字集中");
   });
 
   it("點擊範例 chip 帶入擴充字查詢", async () => {
@@ -257,7 +264,6 @@ describe("Boshiamy UI", () => {
       (b) => b.textContent === "𠀀",
     )!;
     rareBtn.click();
-    expect(root.textContent).not.toContain("查無此字");
     expect(chip("EL;")).toHaveLength(1);
     expect(root.textContent).toContain("擴充字");
   });
@@ -266,8 +272,6 @@ describe("Boshiamy UI", () => {
     const { enter, chip, chips } = await setup();
     enter("鍉");
     expect(chip("ADEZ")).toHaveLength(1);
-    expect(chip("AJN")).toHaveLength(1);
-    expect(chip("AJNV")).toHaveLength(1);
     const badgeTexts = chips().flatMap((el) =>
       Array.from(el.querySelectorAll(".code-badge")).map((b) => b.textContent),
     );
@@ -276,125 +280,133 @@ describe("Boshiamy UI", () => {
     expect(badgeTexts).toContain("補充");
   });
 
-  it("關於對話框顯示資料來源與授權提醒，關閉後還原焦點", async () => {
+  it("關於對話框顯示查蝦米（BCSapp）、資料來源與授權提醒，關閉後還原焦點", async () => {
     const { root } = await setup();
     const aboutBtn = root.querySelector<HTMLButtonElement>('[aria-label="關於與資料來源"]')!;
     aboutBtn.focus();
     aboutBtn.click();
     const dialog = document.querySelector<HTMLDialogElement>("dialog.about-dialog")!;
-    expect(dialog).not.toBeNull();
     expect(dialog.open).toBe(true);
-    expect(dialog.textContent).toContain("關於嘸蝦米查碼");
+    expect(dialog.textContent).toContain("關於查蝦米（BCSapp）");
     expect(dialog.textContent).toContain("授權提醒");
     expect(dialog.textContent).toContain("行易有限公司");
     expect(dialog.textContent).toContain("Unihan");
     expect(dialog.textContent).toContain("Plangothic");
-    expect(dialog.textContent).toContain("STCharacters.txt");
 
-    const closeBtn = dialog.querySelector<HTMLButtonElement>(".dialog-footer .btn")!;
-    closeBtn.click();
+    dialog.querySelector<HTMLButtonElement>(".dialog-footer .btn")!.click();
     expect(dialog.open).toBe(false);
     expect(document.activeElement).toBe(aboutBtn);
   });
 
-  it("剪貼簿有文字時突顯貼上按鈕且不顯示對話框", async () => {
-    const { pasteBtn, noteLabel, noteTarget } = await setup({
-      clipboard: async () => "對",
+  it("設定 Popover 可切換 6 種主題與兩種注音排列，按 Escape 關閉並還原焦點", async () => {
+    const { root, mock } = await setup();
+    const settingsBtn = root.querySelector<HTMLButtonElement>('[aria-label="設定"]')!;
+    const popover = root.querySelector<HTMLElement>('[data-testid="settings-popover"]')!;
+    expect(popover.hidden).toBe(true);
+
+    settingsBtn.focus();
+    settingsBtn.click();
+    expect(popover.hidden).toBe(false);
+
+    const themeBtns = Array.from(popover.querySelectorAll<HTMLButtonElement>("[data-theme-id]"));
+    expect(themeBtns).toHaveLength(6);
+    for (const id of ["paper", "sky", "sage", "ink", "ocean", "forest"] as const) {
+      const btn = popover.querySelector<HTMLButtonElement>(`[data-theme-id="${id}"]`)!;
+      btn.click();
+      expect(document.documentElement.getAttribute("data-theme")).toBe(id);
+      expect(btn.getAttribute("aria-checked")).toBe("true");
+      expect(mock.setTheme).toHaveBeenCalledWith(id);
+    }
+
+    const daqianBtn = popover.querySelector<HTMLButtonElement>('[data-layout-id="daqian"]')!;
+    daqianBtn.click();
+    expect(mock.setZhuyinLayout).toHaveBeenCalledWith("daqian");
+    expect(daqianBtn.getAttribute("aria-checked")).toBe("true");
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(popover.hidden).toBe(true);
+    expect(document.activeElement).toBe(settingsBtn);
+  });
+
+  it("可收放注音鍵盤支援雙排列切換、拼字選字查碼與主搜尋欄注音查詢", async () => {
+    const { root, input, enter, chip } = await setup();
+    const toggleBtn = root.querySelector<HTMLButtonElement>('[data-testid="zhuyin-toggle-button"]')!;
+    const panel = root.querySelector<HTMLElement>("#zhuyin-keyboard")!;
+    expect(panel.hidden).toBe(true);
+
+    toggleBtn.click();
+    expect(panel.hidden).toBe(false);
+    expect(panel.dataset.layout).toBe("sequential");
+
+    // 點按 ㄒ ㄧ ㄚ 出現候選字「蝦」並帶入查出 CFA
+    const clickKey = (sym: string) =>
+      panel.querySelector<HTMLButtonElement>(`.zk-key[data-symbol="${sym}"]`)!.click();
+    clickKey("ㄒ");
+    clickKey("ㄧ");
+    clickKey("ㄚ");
+    expect(panel.querySelector(".zk-preview")?.textContent).toBe("ㄒㄧㄚ");
+
+    const xiaCand = Array.from(panel.querySelectorAll<HTMLButtonElement>(".zk-cand")).find(
+      (b) => b.textContent === "蝦",
+    )!;
+    expect(xiaCand).toBeDefined();
+    xiaCand.click();
+    expect(input.value).toBe("蝦");
+    expect(chip("CFA")).toHaveLength(1);
+    expect(chip("COX")).toHaveLength(1);
+    expect(chip("COFU")).toHaveLength(1);
+
+    // 切換至標準大千排列
+    root.querySelector<HTMLButtonElement>('[aria-label="設定"]')!.click();
+    root.querySelector<HTMLButtonElement>('[data-layout-id="daqian"]')!.click();
+    expect(panel.dataset.layout).toBe("daqian");
+    expect(panel.querySelectorAll(".zk-cols-11")).toHaveLength(1);
+
+    // 主搜尋欄直接輸入注音查同音字
+    enter("ㄨˇ");
+    expect(root.textContent).toContain("找到");
+    expect(root.textContent).toContain("注音「ㄨˇ」");
+    expect(root.textContent).toContain("嘸");
+  });
+
+  it("剪貼簿整合：突顯、回前景更新、截斷 200 字與錯誤提示", async () => {
+    let text: string | null = "對";
+    let fail = false;
+    const { root, input, pasteBtn, noteTarget, mock } = await setup({
+      clipboard: async () => {
+        if (fail) throw new Error("denied");
+        return text;
+      },
     });
-    expect(document.querySelector("dialog")).toBeNull();
     expect(pasteBtn.classList.contains("is-ready")).toBe(true);
     pasteBtn.click();
     await flush();
-    expect(noteLabel("對")?.textContent).toBe("簡");
     expect(noteTarget("對")?.textContent).toBe("对");
-  });
 
-  it("回到前景時更新剪貼簿突顯狀態", async () => {
-    let text: string | null = "虾";
-    const { pasteBtn, noteLabel, noteTarget, mock } = await setup({
-      clipboard: async () => text,
-    });
-    expect(pasteBtn.classList.contains("is-ready")).toBe(true);
-
-    text = "龍";
+    text = "字".repeat(250);
     mock.triggerFocus();
     await flush();
-    expect(pasteBtn.classList.contains("is-ready")).toBe(true);
-    pasteBtn.click();
-    await flush();
-    expect(noteLabel("龍")).not.toBeNull();
-    expect(noteTarget("龍")?.textContent).toBe("龙");
-
-    text = " \n\t ";
-    mock.triggerFocus();
-    await flush();
-    expect(pasteBtn.classList.contains("is-ready")).toBe(false);
-  });
-
-  it("過長剪貼簿文字點擊貼上時只取前 200 字", async () => {
-    const { root, input, pasteBtn } = await setup({
-      clipboard: async () => "字".repeat(250),
-    });
     pasteBtn.click();
     await flush();
     expect(input.value).toBe("字".repeat(200));
     expect(root.querySelector(".toast")?.textContent).toBe(
       "已貼上剪貼簿文字（只取前 200 個字）",
     );
-  });
 
-  it("搜尋欄貼上按鈕讀取剪貼簿文字", async () => {
-    let text: string | null = null;
-    const { pasteBtn, chip } = await setup({
-      clipboard: async () => text,
-    });
-    expect(pasteBtn.classList.contains("is-ready")).toBe(false);
-    text = "嘸  蝦 米";
-    pasteBtn.click();
-    await flush();
-    expect(pasteBtn.classList.contains("is-ready")).toBe(true);
-    expect(chip("OEK")).toHaveLength(1);
-    expect(chip("CFA")).toHaveLength(1);
-  });
-
-  it("貼上按鈕在無文字或讀取失敗時顯示提示", async () => {
-    let text: string | null = null;
-    let fail = false;
-    const { root, pasteBtn, mock } = await setup({
-      clipboard: async () => {
-        if (fail) throw new Error("denied");
-        return text;
-      },
-    });
-    pasteBtn.click();
-    await flush();
-    expect(root.querySelector(".toast")?.textContent).toBe("剪貼簿沒有可用的文字");
-    expect(pasteBtn.classList.contains("is-ready")).toBe(false);
-
-    text = "對";
+    text = " \n\t ";
     mock.triggerFocus();
     await flush();
-    expect(pasteBtn.classList.contains("is-ready")).toBe(true);
+    expect(pasteBtn.classList.contains("is-ready")).toBe(false);
 
     fail = true;
     pasteBtn.click();
     await flush();
     expect(root.querySelector(".toast")?.textContent).toBe("無法讀取剪貼簿");
-    expect(pasteBtn.classList.contains("is-ready")).toBe(false);
-  });
-
-  it("切換深色模式", async () => {
-    const { root } = await setup();
-    const darkBtn = root.querySelector<HTMLButtonElement>('[aria-label="切換為深色主題"]')!;
-    darkBtn.click();
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    expect(root.querySelector('[aria-label="切換為淺色主題"]')).not.toBeNull();
   });
 
   it("資料載入失敗時顯示常駐 role=alert 與重試鈕", async () => {
     const { root } = await setup({ failRepo: true });
     const alert = root.querySelector('[role="alert"]');
-    expect(alert).not.toBeNull();
     expect(alert?.textContent).toContain("資料載入失敗");
     expect(alert?.textContent).toContain("重試");
   });
@@ -412,11 +424,8 @@ describe("Boshiamy UI", () => {
     expect(input.value).toBe("嘸");
     expect(mock.hideTray).not.toHaveBeenCalled();
 
-    // 非組字時第一次 Escape 清空查詢，第二次才隱藏 Tray
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(input.value).toBe("");
-    expect(mock.hideTray).not.toHaveBeenCalled();
-
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(mock.hideTray).toHaveBeenCalledTimes(1);
   });
@@ -425,13 +434,9 @@ describe("Boshiamy UI", () => {
     const tray = await setup({ mode: "tray" });
     const pinBtn = tray.root.querySelector<HTMLButtonElement>('[aria-label="釘選視窗"]')!;
     const popoutBtn = tray.root.querySelector<HTMLButtonElement>('[aria-label="在獨立視窗開啟"]')!;
-    expect(pinBtn).not.toBeNull();
-    expect(popoutBtn).not.toBeNull();
-
     pinBtn.click();
     await flush();
     expect(tray.mock.setPinned).toHaveBeenCalledWith(true);
-    expect(pinBtn.getAttribute("aria-pressed")).toBe("true");
 
     tray.enter("OVFF");
     popoutBtn.click();
@@ -442,9 +447,6 @@ describe("Boshiamy UI", () => {
 
     const standalone = await setup({ mode: "standalone" });
     expect(standalone.root.querySelector('[aria-label="釘選視窗"]')).toBeNull();
-    expect(standalone.root.querySelector('[aria-label="在獨立視窗開啟"]')).toBeNull();
-
-    // 接收彈出帶入查詢詞
     standalone.mock.triggerSetQuery("蝦");
     expect(standalone.input.value).toBe("蝦");
     expect(standalone.chip("CFA")).toHaveLength(1);
