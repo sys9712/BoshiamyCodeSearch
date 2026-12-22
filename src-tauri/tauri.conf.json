@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "嘸蝦米查碼",
+  "productName": "BoshiamyAp",
   "version": "1.0.0",
   "identifier": "tw.sys9712.boshiamy",
   "build": {
