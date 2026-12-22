@@ -5,24 +5,65 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      linux:
+        description: "Build Linux"
+        type: boolean
+        default: true
+      windows:
+        description: "Build Windows"
+        type: boolean
+        default: false
+      macos:
+        description: "Build macOS (Apple Silicon & Intel)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - id: set
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BUILD_LINUX: ${{ inputs.linux }}
+          BUILD_WINDOWS: ${{ inputs.windows }}
+          BUILD_MACOS: ${{ inputs.macos }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+
+          include = []
+          is_tag = os.environ["EVENT_NAME"] == "push"
+
+          if is_tag or os.environ.get("BUILD_LINUX") == "true":
+              include.append({"name": "linux", "platform": "ubuntu-24.04", "args": ""})
+          if is_tag or os.environ.get("BUILD_WINDOWS") == "true":
+              include.append({"name": "windows", "platform": "windows-latest", "args": ""})
+          if is_tag or os.environ.get("BUILD_MACOS") == "true":
+              include.append({"name": "macos-arm64", "platform": "macos-latest", "args": "--target aarch64-apple-darwin"})
+              include.append({"name": "macos-x64", "platform": "macos-latest", "args": "--target x86_64-apple-darwin"})
+
+          if not include:
+              print("::error::請至少勾選一個建置平台（linux / windows / macos）。", file=sys.stderr)
+              sys.exit(1)
+
+          matrix = json.dumps({"include": include})
+          print("Selected matrix:", matrix)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"matrix={matrix}\n")
+          PY
+
   build:
+    needs: select
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: ubuntu-24.04
-            args: ""
-          - platform: windows-latest
-            args: ""
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
-          - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
+      matrix: ${{ fromJson(needs.select.outputs.matrix) }}
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -41,7 +82,7 @@ jobs:
         if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev libssl-dev patchelf libxdo-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev libssl-dev patchelf libxdo-dev file xdg-utils
 
       - name: Install frontend dependencies and test
         run: |
@@ -52,11 +93,20 @@ jobs:
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - uses: tauri-apps/tauri-action@v0
+      - name: Build Tauri bundle
+        uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPIMAGE_EXTRACT_AND_RUN: ${{ matrix.platform == 'ubuntu-24.04' && '1' || '' }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "BoshiamyAp ${{ github.ref_name }}"
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('BoshiamyAp {0}', github.ref_name) || '' }}
           releaseDraft: true
           args: ${{ matrix.args }}
+
+      - name: Upload bundle artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: boshiamy-${{ matrix.name }}
+          path: src-tauri/target/**/release/bundle/**
+          if-no-files-found: error

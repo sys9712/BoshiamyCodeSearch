@@ -52,7 +52,7 @@ Linux 建置相依套件（Ubuntu 24.04）：
 sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev libssl-dev patchelf libxdo-dev
 ```
 
-GitHub Actions（`.github/workflows/release.yml`）在推送 `v*` tag 或手動觸發時會建置 Linux、Windows 與 macOS（Apple Silicon / Intel）安裝檔。
+GitHub Actions（`.github/workflows/release.yml`）在推送 `v*` tag 時會建置全平台並建立草稿 Release；手動觸發（`workflow_dispatch`）時可勾選要編譯的平台（`linux` / `windows` / `macos`），並上傳安裝檔至該次執行頁面的 Artifacts。
 
 ## 資料與字型授權
 
