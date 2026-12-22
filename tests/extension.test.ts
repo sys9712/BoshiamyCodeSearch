@@ -247,4 +247,33 @@ describe("Chrome MV3 extension integration", () => {
     tampered[tampered.length - 1] ^= 0xff;
     expect(verifyCrx3(tampered).valid).toBe(false);
   });
+
+  it("Android Tauri WebView forces standalone mode and disables desktop-only capabilities", () => {
+    const origUA = navigator.userAgent;
+    (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36",
+      configurable: true,
+    });
+    window.history.replaceState({}, "", "/index.html?mode=tray");
+
+    try {
+      const bridge = createPlatformBridge();
+      expect(bridge.mode).toBe("standalone");
+      expect(document.body.dataset.env).toBe("android");
+      expect(bridge.capabilities).toEqual({
+        canPin: false,
+        canPopout: false,
+        canHide: false,
+        canGlobalShortcut: false,
+        canAutostart: false,
+      });
+    } finally {
+      delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+      Object.defineProperty(navigator, "userAgent", {
+        value: origUA,
+        configurable: true,
+      });
+    }
+  });
 });

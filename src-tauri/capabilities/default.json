@@ -1,7 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for tray and standalone lookup windows",
+  "description": "Default capabilities for desktop tray and standalone lookup windows",
+  "platforms": ["macOS", "windows", "linux"],
   "windows": ["tray", "standalone"],
   "permissions": [
     "core:default",

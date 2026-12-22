@@ -118,6 +118,10 @@ function detectTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+function detectAndroidTauri(isTauri: boolean): boolean {
+  return isTauri && typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+}
+
 function detectExtensionEnv(chromeApi: ChromeApiLike | null): ExtensionEnv | null {
   if (!chromeApi) return null;
   const modeParam = new URLSearchParams(window.location.search).get("mode");
@@ -126,7 +130,8 @@ function detectExtensionEnv(chromeApi: ChromeApiLike | null): ExtensionEnv | nul
   return "extension-tab";
 }
 
-function detectMode(isTauri: boolean, extEnv: ExtensionEnv | null): WindowMode {
+function detectMode(isTauri: boolean, isAndroid: boolean, extEnv: ExtensionEnv | null): WindowMode {
+  if (isAndroid) return "standalone";
   if (extEnv === "extension-popup" || extEnv === "extension-sidepanel") return "tray";
   if (extEnv === "extension-tab") return "standalone";
   if (!isTauri) return "web";
@@ -256,16 +261,18 @@ export function parseFavoritesJson(raw: string): string[] {
 
 export function createPlatformBridge(): PlatformBridge {
   const isTauri = detectTauri();
+  const isAndroid = detectAndroidTauri(isTauri);
   const chromeApi = isTauri ? null : getChromeApi();
   const extEnv = detectExtensionEnv(chromeApi);
-  const mode = detectMode(isTauri, extEnv);
+  const mode = detectMode(isTauri, isAndroid, extEnv);
   if (typeof document !== "undefined") {
-    if (extEnv) document.body.dataset.env = extEnv;
+    if (isAndroid) document.body.dataset.env = "android";
+    else if (extEnv) document.body.dataset.env = extEnv;
     else delete document.body.dataset.env;
   }
 
   const broadcast = (payload: StoredPreferences) => {
-    if (!isTauri) return;
+    if (!isTauri || isAndroid) return;
     import("@tauri-apps/api/core").then(({ invoke }) => {
       invoke("sync_preferences", { payload }).catch(() => {});
     });
@@ -279,11 +286,15 @@ export function createPlatformBridge(): PlatformBridge {
     mode,
     isTauri,
     capabilities: {
-      canPin: isTauri && mode === "tray",
-      canPopout: extEnv ? extEnv === "extension-popup" || extEnv === "extension-sidepanel" : mode === "tray",
-      canHide: extEnv ? extEnv === "extension-popup" : mode === "tray",
-      canGlobalShortcut: isTauri,
-      canAutostart: isTauri,
+      canPin: isTauri && !isAndroid && mode === "tray",
+      canPopout: isAndroid
+        ? false
+        : extEnv
+          ? extEnv === "extension-popup" || extEnv === "extension-sidepanel"
+          : mode === "tray",
+      canHide: isAndroid ? false : extEnv ? extEnv === "extension-popup" : mode === "tray",
+      canGlobalShortcut: isTauri && !isAndroid,
+      canAutostart: isTauri && !isAndroid,
     },
     async readClipboard(): Promise<string | null> {
       if (isTauri) {

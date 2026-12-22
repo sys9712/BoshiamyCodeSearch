@@ -5,6 +5,13 @@ BCSapp-chrome-ext.zip
 BCSapp-chrome-ext.crx
 extension/keys/
 *.pem
+*.jks
+*.keystore
+*.apk
+src-tauri/gen/android/keystore.properties
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/local.properties
 src-tauri/target/
 tools/raw/
 tools/__pycache__/

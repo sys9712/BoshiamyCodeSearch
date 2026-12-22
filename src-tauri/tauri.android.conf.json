@@ -1,0 +1,12 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "url": "index.html?mode=standalone",
+        "title": "查蝦米",
+        "visible": true
+      }
+    ]
+  }
+}

@@ -22,6 +22,10 @@ on:
         description: "Build Chrome Extension (MV3 .zip & .crx)"
         type: boolean
         default: true
+      android:
+        description: "Build Android APK (arm64-v8a)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -39,6 +43,7 @@ jobs:
           BUILD_WINDOWS: ${{ inputs.windows }}
           BUILD_MACOS: ${{ inputs.macos }}
           BUILD_CHROME: ${{ inputs.chrome }}
+          BUILD_ANDROID: ${{ inputs.android }}
         run: |
           python3 - <<'PY'
           import json, os, sys
@@ -55,9 +60,11 @@ jobs:
               include.append({"name": "macos-x64", "platform": "macos-latest", "args": "--target x86_64-apple-darwin", "os_kind": "macos", "target": "x86_64-apple-darwin"})
           if is_tag or os.environ.get("BUILD_CHROME") == "true":
               include.append({"name": "chrome", "platform": "ubuntu-24.04", "args": "", "os_kind": "chrome"})
+          if is_tag or os.environ.get("BUILD_ANDROID") == "true":
+              include.append({"name": "android", "platform": "ubuntu-24.04", "args": "", "os_kind": "android"})
 
           if not include:
-              print("::error::請至少勾選一個建置平台（linux / windows / macos / chrome）。", file=sys.stderr)
+              print("::error::請至少勾選一個建置平台（linux / windows / macos / chrome / android）。", file=sys.stderr)
               sys.exit(1)
 
           matrix = json.dumps({"include": include})
@@ -84,7 +91,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         if: matrix.os_kind != 'chrome'
         with:
-          targets: ${{ matrix.os_kind == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.os_kind == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || (matrix.os_kind == 'android' && 'aarch64-linux-android' || '') }}
+
+      - uses: actions/setup-java@v4
+        if: matrix.os_kind == 'android'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android NDK
+        if: matrix.os_kind == 'android'
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --sdk_root="${ANDROID_HOME}" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Install Linux dependencies
         if: matrix.os_kind == 'linux'
@@ -105,8 +124,32 @@ jobs:
         run: node tools/build_extension.mjs
 
       - name: Run Rust unit tests
-        if: matrix.os_kind != 'chrome'
+        if: matrix.os_kind != 'chrome' && matrix.os_kind != 'android'
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Decode Android signing keystore (if configured)
+        if: matrix.os_kind == 'android'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > src-tauri/gen/android/bcsapp-android.jks
+            echo "BCSAPP_KEYSTORE_PATH=bcsapp-android.jks" >> "$GITHUB_ENV"
+            echo "BCSAPP_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "BCSAPP_KEY_ALIAS=${ANDROID_KEY_ALIAS:-bcsapp}" >> "$GITHUB_ENV"
+            echo "BCSAPP_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set — signing release APK with debug keystore."
+          fi
+
+      - name: Build Android arm64 APK
+        if: matrix.os_kind == 'android'
+        run: |
+          npx tauri android build --apk --target aarch64
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk BCSapp-android-arm64.apk
 
       - name: Build single Linux binary
         if: matrix.os_kind == 'linux'
@@ -121,6 +164,14 @@ jobs:
         run: |
           npm run tauri build -- --bundles app ${{ matrix.args }}
           ditto -c -k --keepParent "src-tauri/target/${{ matrix.target }}/release/bundle/macos/BCSapp.app" "BCSapp-${{ matrix.name }}.zip"
+
+      - name: Upload Android APK
+        if: matrix.os_kind == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BCSapp-android
+          path: BCSapp-android-arm64.apk
+          if-no-files-found: error
 
       - name: Upload Chrome extension package
         if: matrix.os_kind == 'chrome'

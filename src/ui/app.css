@@ -1887,3 +1887,42 @@ body[data-env="extension-sidepanel"] {
   width: 100%;
   min-width: 320px;
 }
+
+/* Android Tauri mobile safe-area & narrow phone polish */
+body[data-env="android"] .app-shell {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+body[data-env="android"] .app-header {
+  top: env(safe-area-inset-top, 0px);
+  padding: 0 var(--space-3);
+}
+
+body[data-env="android"] .search-input,
+body[data-env="android"] .quiz-input,
+body[data-env="android"] .roots-filter {
+  font-size: 16px;
+}
+
+body[data-env="android"] .icon-btn {
+  min-width: 34px;
+  min-height: 36px;
+}
+
+body[data-env="android"] .zk-key {
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 2px;
+}
+
+@media (max-width: 390px) {
+  body[data-env="android"] .brand-title {
+    display: none;
+  }
+
+  body[data-env="android"] .nav-tab {
+    padding: 5px 10px;
+    font-size: 13px;
+  }
+}
