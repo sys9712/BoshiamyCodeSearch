@@ -60,11 +60,75 @@ const KEYS = {
 export const DEFAULT_GLOBAL_SHORTCUT = "Alt+Shift+B";
 const VALID_THEMES = new Set<string>(["paper", "sky", "sage", "ink", "ocean", "forest"]);
 
+type ExtensionEnv = "extension-popup" | "extension-sidepanel" | "extension-tab";
+
+interface ChromeStorageAreaLike {
+  get(
+    keys: string | string[],
+  ): Promise<Record<string, unknown>>;
+  set(items: Record<string, unknown>): Promise<void>;
+  remove(keys: string | string[]): Promise<void>;
+}
+
+interface ChromeStorageChange {
+  newValue?: unknown;
+  oldValue?: unknown;
+}
+
+interface ChromeApiLike {
+  runtime?: {
+    id?: string;
+    getURL(path: string): string;
+    onMessage?: {
+      addListener(
+        cb: (message: unknown) => void,
+      ): void;
+      removeListener(
+        cb: (message: unknown) => void,
+      ): void;
+    };
+  };
+  storage?: {
+    local?: ChromeStorageAreaLike;
+    session?: ChromeStorageAreaLike;
+    onChanged?: {
+      addListener(
+        cb: (
+          changes: Record<string, ChromeStorageChange>,
+          areaName: string,
+        ) => void,
+      ): void;
+      removeListener(
+        cb: (
+          changes: Record<string, ChromeStorageChange>,
+          areaName: string,
+        ) => void,
+      ): void;
+    };
+  };
+}
+
+function getChromeApi(): ChromeApiLike | null {
+  if (typeof globalThis === "undefined") return null;
+  const candidate = (globalThis as { chrome?: ChromeApiLike }).chrome;
+  return candidate?.runtime?.id ? candidate : null;
+}
+
 function detectTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-function detectMode(isTauri: boolean): WindowMode {
+function detectExtensionEnv(chromeApi: ChromeApiLike | null): ExtensionEnv | null {
+  if (!chromeApi) return null;
+  const modeParam = new URLSearchParams(window.location.search).get("mode");
+  if (modeParam === "popup") return "extension-popup";
+  if (modeParam === "sidepanel") return "extension-sidepanel";
+  return "extension-tab";
+}
+
+function detectMode(isTauri: boolean, extEnv: ExtensionEnv | null): WindowMode {
+  if (extEnv === "extension-popup" || extEnv === "extension-sidepanel") return "tray";
+  if (extEnv === "extension-tab") return "standalone";
   if (!isTauri) return "web";
   const modeParam = new URLSearchParams(window.location.search).get("mode");
   return modeParam === "tray" ? "tray" : "standalone";
@@ -97,6 +161,56 @@ function parseStringArray(raw: string | null): string[] {
     // ignore corrupt JSON
   }
   return [];
+}
+
+function parseThemeValue(raw: unknown): ThemeId | null {
+  if (raw === "light") return "paper";
+  if (raw === "dark") return "ink";
+  if (typeof raw === "string" && VALID_THEMES.has(raw)) return raw as ThemeId;
+  return null;
+}
+
+function parseLayoutValue(raw: unknown): ZhuyinLayout | null {
+  if (raw === "daqian" || raw === "sequential") return raw;
+  return null;
+}
+
+function buildPrefDiffFromRaw(key: string, raw: unknown): StoredPreferences | null {
+  if (key === KEYS.theme) {
+    const t = parseThemeValue(raw);
+    if (t) {
+      safeSet(KEYS.theme, t);
+      return { theme: t };
+    }
+  } else if (key === KEYS.zhuyinLayout) {
+    const layout = parseLayoutValue(raw);
+    if (layout) {
+      safeSet(KEYS.zhuyinLayout, layout);
+      return { zhuyinLayout: layout };
+    }
+  } else if (key === KEYS.autoClipboard) {
+    const enabled = raw === "1" || raw === true;
+    safeSet(KEYS.autoClipboard, enabled ? "1" : "0");
+    return { autoClipboard: enabled };
+  } else if (key === KEYS.globalShortcut && typeof raw === "string") {
+    safeSet(KEYS.globalShortcut, raw);
+    return { globalShortcut: raw };
+  } else if (key === KEYS.favorites) {
+    const str = typeof raw === "string" ? raw : Array.isArray(raw) ? JSON.stringify(raw) : null;
+    if (str !== null) {
+      const list = parseStringArray(str);
+      safeSet(KEYS.favorites, JSON.stringify(list));
+      return { favorites: list };
+    }
+  } else if (key === KEYS.history) {
+    const str = typeof raw === "string" ? raw : Array.isArray(raw) ? JSON.stringify(raw) : null;
+    if (str !== null) {
+      const list = parseStringArray(str);
+      safeSet(KEYS.history, JSON.stringify(list));
+      return { history: list };
+    }
+  }
+  return null;
 }
 
 function readStoredTheme(): ThemeId | "system" {
@@ -142,7 +256,13 @@ export function parseFavoritesJson(raw: string): string[] {
 
 export function createPlatformBridge(): PlatformBridge {
   const isTauri = detectTauri();
-  const mode = detectMode(isTauri);
+  const chromeApi = isTauri ? null : getChromeApi();
+  const extEnv = detectExtensionEnv(chromeApi);
+  const mode = detectMode(isTauri, extEnv);
+  if (typeof document !== "undefined") {
+    if (extEnv) document.body.dataset.env = extEnv;
+    else delete document.body.dataset.env;
+  }
 
   const broadcast = (payload: StoredPreferences) => {
     if (!isTauri) return;
@@ -151,13 +271,17 @@ export function createPlatformBridge(): PlatformBridge {
     });
   };
 
+  const mirrorToChrome = (key: string, value: string) => {
+    chromeApi?.storage?.local?.set({ [key]: value }).catch(() => {});
+  };
+
   return {
     mode,
     isTauri,
     capabilities: {
-      canPin: mode === "tray",
-      canPopout: mode === "tray",
-      canHide: mode === "tray",
+      canPin: isTauri && mode === "tray",
+      canPopout: extEnv ? extEnv === "extension-popup" || extEnv === "extension-sidepanel" : mode === "tray",
+      canHide: extEnv ? extEnv === "extension-popup" : mode === "tray",
       canGlobalShortcut: isTauri,
       canAutostart: isTauri,
     },
@@ -186,11 +310,22 @@ export function createPlatformBridge(): PlatformBridge {
       await invoke("set_tray_pinned", { pinned });
     },
     async openStandalone(query: string): Promise<void> {
+      if (chromeApi?.runtime) {
+        const suffix = query ? `&q=${encodeURIComponent(query)}` : "";
+        const url = chromeApi.runtime.getURL(`index.html?mode=standalone${suffix}`);
+        window.open(url, "_blank", "noopener");
+        if (extEnv === "extension-popup") window.close();
+        return;
+      }
       if (!isTauri) return;
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("open_standalone", { query: query || null });
     },
     async hideTray(): Promise<void> {
+      if (extEnv === "extension-popup") {
+        window.close();
+        return;
+      }
       if (!isTauri) return;
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("hide_tray_window");
@@ -222,13 +357,76 @@ export function createPlatformBridge(): PlatformBridge {
       };
     },
     onSetQuery(cb: (query: string) => void): () => void {
-      if (!isTauri) return () => {};
-      let unlisten: (() => void) | undefined;
       let disposed = false;
+      let lastDelivered = "";
+      let lastAt = 0;
+      const deliver = (q: string) => {
+        const trimmed = q.trim();
+        if (disposed || !trimmed) return;
+        const now = Date.now();
+        if (trimmed === lastDelivered && now - lastAt < 400) return;
+        lastDelivered = trimmed;
+        lastAt = now;
+        cb(trimmed);
+      };
+
+      const urlQuery = new URLSearchParams(window.location.search).get("q");
+      if (urlQuery) {
+        queueMicrotask(() => deliver(urlQuery));
+      }
+
+      if (chromeApi) {
+        const pendingArea = chromeApi.storage?.session ?? chromeApi.storage?.local;
+        const pendingAreaName = chromeApi.storage?.session ? "session" : "local";
+
+        pendingArea?.get("pendingQuery").then((items) => {
+          const val = items?.pendingQuery;
+          if (typeof val === "string" && val.trim()) {
+            deliver(val);
+            pendingArea.remove(["pendingQuery", "pendingQueryAt"]).catch(() => {});
+          }
+        }).catch(() => {});
+
+        const onStorageChanged = (
+          changes: Record<string, ChromeStorageChange>,
+          areaName: string,
+        ) => {
+          if (areaName !== pendingAreaName) return;
+          const next = changes.pendingQuery?.newValue;
+          if (typeof next === "string" && next.trim()) {
+            deliver(next);
+            pendingArea?.remove(["pendingQuery", "pendingQueryAt"]).catch(() => {});
+          }
+        };
+        const onMessage = (message: unknown) => {
+          if (
+            message &&
+            typeof message === "object" &&
+            (message as { type?: unknown }).type === "bcsapp:set-query" &&
+            typeof (message as { query?: unknown }).query === "string"
+          ) {
+            deliver((message as { query: string }).query);
+          }
+        };
+        chromeApi.storage?.onChanged?.addListener(onStorageChanged);
+        chromeApi.runtime?.onMessage?.addListener(onMessage);
+        return () => {
+          disposed = true;
+          chromeApi.storage?.onChanged?.removeListener(onStorageChanged);
+          chromeApi.runtime?.onMessage?.removeListener(onMessage);
+        };
+      }
+
+      if (!isTauri) {
+        return () => {
+          disposed = true;
+        };
+      }
+      let unlisten: (() => void) | undefined;
       import("@tauri-apps/api/event").then(({ listen }) => {
         if (disposed) return;
         listen<string>("boshiamy://set-query", (event) => {
-          if (typeof event.payload === "string") cb(event.payload);
+          if (typeof event.payload === "string") deliver(event.payload);
         }).then((fn) => {
           if (disposed) fn();
           else unlisten = fn;
@@ -242,26 +440,65 @@ export function createPlatformBridge(): PlatformBridge {
     onPreferencesChanged(cb: (prefs: StoredPreferences) => void): () => void {
       const onStorage = (e: StorageEvent) => {
         if (!e.key) return;
-        if (e.key === KEYS.theme) {
-          const t = readStoredTheme();
-          if (t !== "system") cb({ theme: t });
-        } else if (e.key === KEYS.zhuyinLayout) {
-          cb({ zhuyinLayout: readStoredZhuyinLayout() });
-        } else if (e.key === KEYS.autoClipboard) {
-          cb({ autoClipboard: safeGet(KEYS.autoClipboard) === "1" });
-        } else if (e.key === KEYS.globalShortcut) {
-          cb({ globalShortcut: safeGet(KEYS.globalShortcut) ?? DEFAULT_GLOBAL_SHORTCUT });
-        } else if (e.key === KEYS.favorites) {
-          cb({ favorites: parseStringArray(e.newValue) });
-        } else if (e.key === KEYS.history) {
-          cb({ history: parseStringArray(e.newValue) });
-        }
+        const diff = buildPrefDiffFromRaw(e.key, e.newValue);
+        if (diff) cb(diff);
       };
       window.addEventListener("storage", onStorage);
 
       let unlisten: (() => void) | undefined;
+      let chromeListener:
+        | ((changes: Record<string, ChromeStorageChange>, areaName: string) => void)
+        | undefined;
       let disposed = false;
-      if (isTauri) {
+
+      if (chromeApi?.storage?.local) {
+        const prefKeys = [
+          KEYS.theme,
+          KEYS.zhuyinLayout,
+          KEYS.autoClipboard,
+          KEYS.globalShortcut,
+          KEYS.favorites,
+          KEYS.history,
+        ];
+        chromeApi.storage.local
+          .get(prefKeys)
+          .then((items) => {
+            if (disposed || !items) return;
+            const merged: StoredPreferences = {};
+            let changed = false;
+            for (const key of prefKeys) {
+              if (!(key in items)) continue;
+              const prev = safeGet(key);
+              const raw = items[key];
+              const nextStr = typeof raw === "string" ? raw : JSON.stringify(raw);
+              if (nextStr !== prev) {
+                const diff = buildPrefDiffFromRaw(key, raw);
+                if (diff) {
+                  Object.assign(merged, diff);
+                  changed = true;
+                }
+              }
+            }
+            if (changed) cb(merged);
+          })
+          .catch(() => {});
+
+        chromeListener = (changes, areaName) => {
+          if (disposed || areaName !== "local") return;
+          const merged: StoredPreferences = {};
+          let changed = false;
+          for (const [key, change] of Object.entries(changes)) {
+            if (change.newValue === undefined) continue;
+            const diff = buildPrefDiffFromRaw(key, change.newValue);
+            if (diff) {
+              Object.assign(merged, diff);
+              changed = true;
+            }
+          }
+          if (changed) cb(merged);
+        };
+        chromeApi.storage.onChanged?.addListener(chromeListener);
+      } else if (isTauri) {
         import("@tauri-apps/api/event").then(({ listen }) => {
           if (disposed) return;
           listen<StoredPreferences>("boshiamy://prefs-changed", (event) => {
@@ -277,24 +514,29 @@ export function createPlatformBridge(): PlatformBridge {
       return () => {
         disposed = true;
         window.removeEventListener("storage", onStorage);
+        if (chromeListener) chromeApi?.storage?.onChanged?.removeListener(chromeListener);
         unlisten?.();
       };
     },
     getTheme: readStoredTheme,
     setTheme(pref: ThemeId): void {
       safeSet(KEYS.theme, pref);
+      mirrorToChrome(KEYS.theme, pref);
       broadcast({ theme: pref });
     },
     getZhuyinLayout: readStoredZhuyinLayout,
     setZhuyinLayout(layout: ZhuyinLayout): void {
       safeSet(KEYS.zhuyinLayout, layout);
+      mirrorToChrome(KEYS.zhuyinLayout, layout);
       broadcast({ zhuyinLayout: layout });
     },
     getAutoClipboard(): boolean {
       return safeGet(KEYS.autoClipboard) === "1";
     },
     setAutoClipboard(enabled: boolean): void {
-      safeSet(KEYS.autoClipboard, enabled ? "1" : "0");
+      const val = enabled ? "1" : "0";
+      safeSet(KEYS.autoClipboard, val);
+      mirrorToChrome(KEYS.autoClipboard, val);
       broadcast({ autoClipboard: enabled });
     },
     getGlobalShortcut(): string {
@@ -331,14 +573,18 @@ export function createPlatformBridge(): PlatformBridge {
       return parseStringArray(safeGet(KEYS.favorites));
     },
     setFavorites(favorites: string[]): void {
-      safeSet(KEYS.favorites, JSON.stringify(favorites));
+      const serialized = JSON.stringify(favorites);
+      safeSet(KEYS.favorites, serialized);
+      mirrorToChrome(KEYS.favorites, serialized);
       broadcast({ favorites });
     },
     getHistory(): string[] {
       return parseStringArray(safeGet(KEYS.history));
     },
     setHistory(history: string[]): void {
-      safeSet(KEYS.history, JSON.stringify(history));
+      const serialized = JSON.stringify(history);
+      safeSet(KEYS.history, serialized);
+      mirrorToChrome(KEYS.history, serialized);
       broadcast({ history });
     },
   };

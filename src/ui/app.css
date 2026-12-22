@@ -1869,3 +1869,21 @@ body[data-mode="tray"] .app-header {
     display: none;
   }
 }
+
+/* Chrome MV3 extension popup (560x600) & fluid side panel */
+html:has(body[data-env="extension-popup"]),
+body[data-env="extension-popup"] {
+  width: 560px;
+  min-height: 560px;
+  max-height: 600px;
+  overflow-y: auto;
+}
+
+body[data-env="extension-popup"] .app-shell {
+  min-height: 560px;
+}
+
+body[data-env="extension-sidepanel"] {
+  width: 100%;
+  min-width: 320px;
+}

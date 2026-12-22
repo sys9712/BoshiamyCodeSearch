@@ -18,6 +18,10 @@ on:
         description: "Build macOS (Apple Silicon & Intel)"
         type: boolean
         default: false
+      chrome:
+        description: "Build Chrome Extension (MV3 zip)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -34,6 +38,7 @@ jobs:
           BUILD_LINUX: ${{ inputs.linux }}
           BUILD_WINDOWS: ${{ inputs.windows }}
           BUILD_MACOS: ${{ inputs.macos }}
+          BUILD_CHROME: ${{ inputs.chrome }}
         run: |
           python3 - <<'PY'
           import json, os, sys
@@ -48,9 +53,11 @@ jobs:
           if is_tag or os.environ.get("BUILD_MACOS") == "true":
               include.append({"name": "macos-arm64", "platform": "macos-latest", "args": "--target aarch64-apple-darwin", "os_kind": "macos", "target": "aarch64-apple-darwin"})
               include.append({"name": "macos-x64", "platform": "macos-latest", "args": "--target x86_64-apple-darwin", "os_kind": "macos", "target": "x86_64-apple-darwin"})
+          if is_tag or os.environ.get("BUILD_CHROME") == "true":
+              include.append({"name": "chrome", "platform": "ubuntu-24.04", "args": "", "os_kind": "chrome"})
 
           if not include:
-              print("::error::請至少勾選一個建置平台（linux / windows / macos）。", file=sys.stderr)
+              print("::error::請至少勾選一個建置平台（linux / windows / macos / chrome）。", file=sys.stderr)
               sys.exit(1)
 
           matrix = json.dumps({"include": include})
@@ -75,6 +82,7 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        if: matrix.os_kind != 'chrome'
         with:
           targets: ${{ matrix.os_kind == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
@@ -90,7 +98,12 @@ jobs:
           npm test
           npm run build
 
+      - name: Build Chrome MV3 extension
+        if: matrix.os_kind == 'chrome'
+        run: node tools/build_extension.mjs
+
       - name: Run Rust unit tests
+        if: matrix.os_kind != 'chrome'
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build single Linux binary
@@ -106,6 +119,14 @@ jobs:
         run: |
           npm run tauri build -- --bundles app ${{ matrix.args }}
           ditto -c -k --keepParent "src-tauri/target/${{ matrix.target }}/release/bundle/macos/BCSapp.app" "BCSapp-${{ matrix.name }}.zip"
+
+      - name: Upload Chrome extension zip
+        if: matrix.os_kind == 'chrome'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BCSapp-chrome-ext
+          path: BCSapp-chrome-ext.zip
+          if-no-files-found: error
 
       - name: Upload Linux binary
         if: matrix.os_kind == 'linux'

@@ -114,11 +114,24 @@ def main() -> int:
         tray_64.save(ICONS_DIR / "tray.png")
         tray_64.save(PUBLIC_ICON)
 
+        ext_icons_dir = ROOT / "extension" / "icons"
+        ext_icons_dir.mkdir(parents=True, exist_ok=True)
+        for size in (16, 32, 48):
+            tray_hi.resize((size, size), Image.Resampling.LANCZOS).save(
+                ext_icons_dir / f"icon-{size}.png"
+            )
+        app_icon.resize((128, 128), Image.Resampling.LANCZOS).save(
+            ext_icons_dir / "icon-128.png"
+        )
+
         if len(sys.argv) >= 3 and sys.argv[1] == "--preview":
             build_preview(tray_64, Path(sys.argv[2]))
             print(f"preview saved: {sys.argv[2]}")
 
-    print("generated source.png (1024), tray.png (64), public/icon.png (64)")
+    print(
+        "generated source.png (1024), tray.png (64), public/icon.png (64), "
+        "extension/icons/icon-{16,32,48,128}.png"
+    )
     return 0
 
 

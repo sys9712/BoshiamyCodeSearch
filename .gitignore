@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-ext/
+BCSapp-chrome-ext.zip
 src-tauri/target/
 tools/raw/
 tools/__pycache__/

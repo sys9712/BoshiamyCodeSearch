@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:ext": "tsc --noEmit && vite build && node tools/build_extension.mjs",
     "test": "vitest run",
     "tauri": "tauri"
   },
