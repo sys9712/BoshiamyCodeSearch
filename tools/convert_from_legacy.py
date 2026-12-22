@@ -30,7 +30,9 @@ def _load_mode_table(path: Path) -> dict[str, list[list]]:
 
 
 def main() -> int:
-    legacy_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else LEGACY_ASSETS
+    args = [a for a in sys.argv[1:] if a != "--data-only"]
+    data_only = "--data-only" in sys.argv[1:]
+    legacy_dir = Path(args[0]) if args else LEGACY_ASSETS
     if not legacy_dir.is_dir():
         sys.exit(f"找不到來源 assets 目錄：{legacy_dir}")
 
@@ -46,7 +48,8 @@ def main() -> int:
     ds_bytes = build_data.write_json(DATA_OUT / "dataset.json", dataset)
     print(
         f"  public/data/dataset.json: {len(dataset['chars'])} chars, "
-        f"{len(dataset['notes'])} notes, {ds_bytes / (1024 * 1024):.2f} MB"
+        f"{len(dataset['notes'])} notes, {len(dataset.get('common', ''))} common, "
+        f"{ds_bytes / (1024 * 1024):.2f} MB"
     )
 
     for filename in ("readings.json", "meta.json"):
@@ -55,6 +58,10 @@ def main() -> int:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
         print(f"  public/data/{filename}: {dst.stat().st_size / (1024 * 1024):.2f} MB")
+
+    if data_only:
+        print("done (data only).")
+        return 0
 
     print("converting fonts to WOFF2 ...")
     font_pairs = [

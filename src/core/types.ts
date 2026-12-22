@@ -22,6 +22,8 @@ export interface RawDataset {
   chars: string[];
   codes: RawCodeEntry[][];
   notes: Record<string, RawGlyphNote>;
+  /** Big5 Level-1 常用字（筆畫由少到多），供注音／拼音／同音字排序使用。 */
+  common?: string;
 }
 
 export interface CodeEntry {
@@ -54,7 +56,13 @@ export interface CharacterLookup {
   entry: CharacterEntry | null;
 }
 
-export type QueryKind = "empty" | "characters" | "code" | "zhuyin";
+export type QueryKind =
+  | "empty"
+  | "characters"
+  | "code"
+  | "zhuyin"
+  | "pinyin"
+  | "homophone";
 
 export interface CodeMatch {
   entry: CharacterEntry;
@@ -74,6 +82,27 @@ export interface ZhuyinSearchResult {
   matches: CharacterEntry[];
   totalCharacters: number;
   hasMore: boolean;
+}
+
+export interface PinyinSearchResult {
+  query: string;
+  matches: CharacterEntry[];
+  totalCharacters: number;
+  hasMore: boolean;
+}
+
+export interface HomophoneSearchResult {
+  query: string;
+  sourceChar: string;
+  zhuyins: string[];
+  matches: CharacterEntry[];
+  totalCharacters: number;
+  hasMore: boolean;
+}
+
+export interface ShortCodeEntry {
+  code: string;
+  entry: CharacterEntry;
 }
 
 export interface ModeMetaStats {

@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -11,6 +12,8 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent,
 };
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_positioner::{Position, WindowExt};
 
 const TRAY_WINDOW_LABEL: &str = "tray";
@@ -21,6 +24,24 @@ const DOUBLE_CLICK_GUARD_MS: u128 = 450;
 pub struct AppState {
     pub pinned: AtomicBool,
     pub last_tray_show: Mutex<Option<Instant>>,
+    pub active_shortcut: Mutex<Option<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferencesSyncPayload {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zhuyin_layout: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_clipboard: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub global_shortcut: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub favorites: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +221,71 @@ fn open_standalone(app: AppHandle, query: Option<String>) {
     show_standalone_window(&app, query);
 }
 
+#[tauri::command]
+fn sync_preferences(app: AppHandle, payload: PreferencesSyncPayload) {
+    let _ = app.emit("boshiamy://prefs-changed", payload);
+}
+
+#[tauri::command]
+fn set_global_shortcut(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    shortcut: Option<String>,
+) -> Result<Option<String>, String> {
+    let normalized = shortcut
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let mut active = state
+        .active_shortcut
+        .lock()
+        .map_err(|_| "shortcut state lock failed".to_string())?;
+
+    // 避免 tray 與 standalone 雙視窗啟動時重複註冊相同快捷鍵造成衝突
+    if *active == normalized {
+        return Ok(active.clone());
+    }
+
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+
+    match normalized {
+        None => {
+            *active = None;
+            Ok(None)
+        }
+        Some(code) => {
+            gs.on_shortcut(code.as_str(), |app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    toggle_tray_window_at(app, None, None);
+                }
+            })
+            .map_err(|e| {
+                *active = None;
+                e.to_string()
+            })?;
+            *active = Some(code.clone());
+            Ok(Some(code))
+        }
+    }
+}
+
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let manager = app.autolaunch();
+    if enabled {
+        manager.enable().map_err(|e| e.to_string())?;
+    } else {
+        manager.disable().map_err(|e| e.to_string())?;
+    }
+    manager.is_enabled().map_err(|e| e.to_string())
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let show_item = MenuItem::with_id(app, "show_tray", "顯示查蝦米", true, None::<&str>)?;
     let standalone_item =
@@ -259,10 +345,19 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec!["--tray"]),
+        ))
         .invoke_handler(tauri::generate_handler![
             set_tray_pinned,
             hide_tray_window,
-            open_standalone
+            open_standalone,
+            sync_preferences,
+            set_global_shortcut,
+            get_autostart,
+            set_autostart
         ])
         .on_window_event(|window, event| match (window.label(), event) {
             (TRAY_WINDOW_LABEL, WindowEvent::Focused(false)) => {
@@ -349,20 +444,17 @@ mod tests {
     }
 
     #[test]
-    fn clamps_tray_position_for_top_and_bottom_bars() {
-        // 上方工具列靠右
+    fn clamps_tray_position_for_560x640_window() {
         assert_eq!(
-            clamp_tray_position(1900.0, 24.0, 400.0, 580.0, 0.0, 0.0, 1920.0, 1080.0),
-            (1520, 32)
+            clamp_tray_position(1900.0, 24.0, 560.0, 640.0, 0.0, 0.0, 1920.0, 1080.0),
+            (1360, 32)
         );
-        // 下方工具列靠右
         assert_eq!(
-            clamp_tray_position(1800.0, 1060.0, 400.0, 580.0, 0.0, 0.0, 1920.0, 1080.0),
-            (1520, 472)
+            clamp_tray_position(1800.0, 1060.0, 560.0, 640.0, 0.0, 0.0, 1920.0, 1080.0),
+            (1360, 412)
         );
-        // 靠左邊界
         assert_eq!(
-            clamp_tray_position(10.0, 20.0, 400.0, 580.0, 0.0, 0.0, 1920.0, 1080.0),
+            clamp_tray_position(10.0, 20.0, 560.0, 640.0, 0.0, 0.0, 1920.0, 1080.0),
             (0, 28)
         );
     }

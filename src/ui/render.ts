@@ -1,3 +1,4 @@
+import { getFastestCode } from "../core/search";
 import {
   CODE_FLAG_LABELS,
   CodeFlag,
@@ -12,6 +13,13 @@ import {
 import { createIcon, type IconName } from "./icons";
 
 export type CopyHandler = (text: string, message: string) => void;
+
+export interface RenderCallbacks {
+  onCopy: CopyHandler;
+  onLookup: (query: string) => void;
+  isFavorite: (char: string) => boolean;
+  onToggleFavorite: (char: string) => void;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -28,9 +36,16 @@ export function renderGlyphBox(
   char: string,
   note?: GlyphNote,
   compact = false,
+  options?: { onCopy?: CopyHandler; onLookup?: (query: string) => void },
 ): HTMLElement {
   const col = el("div", "glyph-col");
-  const box = el("div", compact ? "glyph-box is-compact" : "glyph-box", char);
+  const box = el("button", compact ? "glyph-box is-compact" : "glyph-box", char);
+  box.type = "button";
+  box.title = `點擊複製「${char}」`;
+  box.setAttribute("aria-label", `複製字「${char}」`);
+  if (options?.onCopy) {
+    box.addEventListener("click", () => options.onCopy!(char, `已複製「${char}」`));
+  }
   col.appendChild(box);
 
   if (note) {
@@ -48,11 +63,17 @@ export function renderGlyphBox(
     }
     if (note.target) {
       const target = el(
-        "span",
+        "button",
         compact ? "note-target is-compact" : "note-target",
         note.target,
       );
+      target.type = "button";
       target.dataset.testid = `note-target-${char}`;
+      target.title = `點擊查詢「${note.target}」`;
+      target.setAttribute("aria-label", `查詢對照字「${note.target}」`);
+      if (options?.onLookup) {
+        target.addEventListener("click", () => options.onLookup!(note.target!));
+      }
       noteRow.appendChild(target);
     }
     col.appendChild(noteRow);
@@ -62,24 +83,32 @@ export function renderGlyphBox(
 
 export function renderCodeChip(
   entry: CodeEntry,
-  options: { dense?: boolean; highlighted?: boolean; onCopy: CopyHandler },
+  options: {
+    dense?: boolean;
+    highlighted?: boolean;
+    fastest?: boolean;
+    onCopy: CopyHandler;
+  },
 ): HTMLButtonElement {
   const btn = el("button", "code-chip");
   btn.type = "button";
   if (options.dense) btn.classList.add("is-dense");
   if (options.highlighted) btn.classList.add("is-highlighted");
+  if (options.fastest) btn.classList.add("is-fastest");
   if (entry.flag !== CodeFlag.Standard) btn.classList.add("is-secondary");
-  btn.title = "點擊複製字碼";
+  btn.title = options.fastest ? "最簡輸入碼（點擊複製）" : "點擊複製字碼";
   btn.setAttribute("aria-label", `複製字碼 ${entry.code}`);
   btn.dataset.code = entry.code;
 
-  const text = el("span", "code-text", entry.code);
-  btn.appendChild(text);
+  btn.appendChild(el("span", "code-text", entry.code));
 
   if (entry.flag !== CodeFlag.Standard) {
     const badgeClass =
       entry.flag === CodeFlag.Short ? "code-badge is-short" : "code-badge is-supp";
     btn.appendChild(el("span", badgeClass, CODE_FLAG_LABELS[entry.flag]));
+  }
+  if (options.fastest) {
+    btn.appendChild(el("span", "code-badge is-fastest", "最簡"));
   }
 
   btn.addEventListener("click", () => {
@@ -102,14 +131,24 @@ export function renderReadingTile(
     dense?: boolean;
     showCopy?: boolean;
     onCopy: CopyHandler;
+    onLookup?: (query: string) => void;
   },
 ): HTMLElement {
   const row = el("div", options.dense ? "reading-row is-dense" : "reading-row");
   if (options.total > 1) {
     row.appendChild(el("span", "reading-index", String(options.index + 1)));
   }
+
+  const zhuyinBtn = el("button", "zhuyin-pill", reading.zhuyin);
+  zhuyinBtn.type = "button";
+  zhuyinBtn.title = `點擊查詢「${reading.zhuyin}」同音字`;
+  zhuyinBtn.setAttribute("aria-label", `查詢注音 ${reading.zhuyin} 同音字`);
+  if (options.onLookup) {
+    zhuyinBtn.addEventListener("click", () => options.onLookup!(reading.zhuyin));
+  }
+
   row.append(
-    el("span", "zhuyin-pill", reading.zhuyin),
+    zhuyinBtn,
     renderReadingKv("漢語", reading.pinyin),
     renderReadingKv("通用", reading.tongyong),
   );
@@ -128,35 +167,67 @@ export function renderReadingTile(
   return row;
 }
 
+function renderFavoriteButton(char: string, cb: RenderCallbacks): HTMLButtonElement {
+  const active = cb.isFavorite(char);
+  const btn = el("button", active ? "icon-btn fav-btn is-active" : "icon-btn fav-btn");
+  btn.type = "button";
+  btn.dataset.testid = `fav-${char}`;
+  btn.setAttribute("aria-pressed", String(active));
+  const label = active ? `移除「${char}」常忘字收藏` : `加入「${char}」常忘字收藏`;
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+  btn.appendChild(createIcon(active ? "starFilled" : "star"));
+  btn.addEventListener("click", () => cb.onToggleFavorite(char));
+  return btn;
+}
+
 export function renderCharacterCard(
   lookup: CharacterLookup,
-  onCopy: CopyHandler,
+  cb: RenderCallbacks,
 ): HTMLElement {
   const card = el("article", "card");
   if (!lookup.entry) {
     const layout = el("div", "char-layout is-dense");
     const box = el("div", "glyph-box is-missing", lookup.text);
     const details = el("div", "char-details");
-    const title = el("h3", "tip-title", "查無此字");
-    const desc = el("p", "muted-note", `「${lookup.text}」不在收錄的字集中。`);
-    details.append(title, desc);
+    details.append(
+      el("h3", "tip-title", "查無此字"),
+      el("p", "muted-note", `「${lookup.text}」不在收錄的字集中。`),
+    );
     layout.append(box, details);
     card.appendChild(layout);
     return card;
   }
 
   const entry = lookup.entry;
+  const fastest = entry.codes.length > 1 ? getFastestCode(entry.codes) : null;
   const layout = el("div", "char-layout");
-  layout.appendChild(renderGlyphBox(entry.char, entry.glyphNote, false));
+  layout.appendChild(
+    renderGlyphBox(entry.char, entry.glyphNote, false, {
+      onCopy: cb.onCopy,
+      onLookup: cb.onLookup,
+    }),
+  );
 
   const details = el("div", "char-details");
-  details.appendChild(el("h3", "section-label", "嘸蝦米字碼"));
+  const headerRow = el("div", "card-head-row");
+  headerRow.append(
+    el("h3", "section-label", "嘸蝦米字碼"),
+    renderFavoriteButton(entry.char, cb),
+  );
+  details.appendChild(headerRow);
+
   if (entry.codes.length === 0) {
     details.appendChild(el("p", "muted-note", "查無字碼"));
   } else {
     const chipList = el("div", "chip-list");
     for (const code of entry.codes) {
-      chipList.appendChild(renderCodeChip(code, { onCopy }));
+      chipList.appendChild(
+        renderCodeChip(code, {
+          fastest: fastest !== null && code.code === fastest,
+          onCopy: cb.onCopy,
+        }),
+      );
     }
     details.appendChild(chipList);
   }
@@ -176,7 +247,8 @@ export function renderCharacterCard(
         renderReadingTile(reading, {
           index,
           total: entry.readings.length,
-          onCopy,
+          onCopy: cb.onCopy,
+          onLookup: cb.onLookup,
         }),
       );
     });
@@ -190,25 +262,34 @@ export function renderCharacterCard(
 
 export function renderCodeResultTile(
   match: CodeMatch,
-  onCopy: CopyHandler,
+  cb: RenderCallbacks,
 ): HTMLElement {
   const card = el("article", "card is-dense");
   const layout = el("div", "char-layout is-dense");
-  layout.appendChild(renderGlyphBox(match.entry.char, match.entry.glyphNote, true));
+  layout.appendChild(
+    renderGlyphBox(match.entry.char, match.entry.glyphNote, true, {
+      onCopy: cb.onCopy,
+      onLookup: cb.onLookup,
+    }),
+  );
 
   const details = el("div", "char-details");
+  const topRow = el("div", "tile-top-row");
   const matchedSet = new Set(match.matchedCodes.map((c) => c.code));
+  const fastest = match.entry.codes.length > 1 ? getFastestCode(match.entry.codes) : null;
   const chipList = el("div", "chip-list is-dense");
   for (const code of match.entry.codes) {
     chipList.appendChild(
       renderCodeChip(code, {
         dense: true,
         highlighted: matchedSet.has(code.code),
-        onCopy,
+        fastest: fastest !== null && code.code === fastest,
+        onCopy: cb.onCopy,
       }),
     );
   }
-  details.appendChild(chipList);
+  topRow.append(chipList, renderFavoriteButton(match.entry.char, cb));
+  details.appendChild(topRow);
 
   if (match.entry.readings.length === 0) {
     if (!match.entry.glyphNote?.isKana) {
@@ -224,7 +305,8 @@ export function renderCodeResultTile(
           total: match.entry.readings.length,
           dense: true,
           showCopy: false,
-          onCopy,
+          onCopy: cb.onCopy,
+          onLookup: cb.onLookup,
         }),
       );
     });
@@ -236,36 +318,30 @@ export function renderCodeResultTile(
   return card;
 }
 
-export function renderWelcome(): HTMLElement {
-  const card = el("section", "card");
-  const head = el("h2", "welcome-head");
-  head.append(createIcon("compass"), document.createTextNode("怎麼查？"));
-  card.appendChild(head);
-
+export function renderWelcomeContent(): HTMLElement {
+  const wrap = el("div", "tip-list");
   const tips: Array<{ icon: IconName; title: string; desc: string }> = [
     {
       icon: "textFields",
-      title: "以字查碼",
-      desc: "輸入「嘸蝦米」→ 逐字顯示 OEK、CFA、MN 等嘸蝦米字碼，並附上讀音。",
+      title: "以字查碼・點字複製",
+      desc: "輸入「嘸蝦米」逐字顯示字碼與最簡打法；點大字可複製該字，點對照字或注音徽章可直接跳轉查詢。",
     },
     {
       icon: "keyboard",
-      title: "以碼查字",
-      desc: "輸入「OVFF」→ 找出所有符合的字；邊打邊顯示前綴符合的結果。",
+      title: "以碼反查・萬用字元",
+      desc: "輸入「OVFF」找精確與前綴符合字；忘記中間碼可打「O?F」或「O*F」。",
     },
     {
       icon: "voice",
-      title: "以注音查字與三種讀音",
-      desc: "點擊搜尋欄旁的「ㄅ」展開注音鍵盤，或直接輸入注音查同音字；每個字皆附注音、漢語拼音、通用拼音。",
+      title: "注音・同音・拼音查字",
+      desc: "點「ㄅ」展開注音鍵盤，或輸入注音（ㄨˇ）、同音字（'蝦）、拼音（'xia、'wu3）查同音字。",
     },
     {
       icon: "sparkle",
-      title: "自動辨識與標註",
-      desc: "免切換模式，同時查詢繁中、簡中、日文與擴充字。大字框下方會標示「簡 对」「繁 對」「擴充字」或假名對照，對照字以放大字級與底色凸顯。",
+      title: "自動辨識・字根與抽考",
+      desc: "免切換繁簡／日文／擴充字；按星號收藏常忘字，並可用上方「字根」「抽考」分頁複習。",
     },
   ];
-
-  const list = el("div", "tip-list");
   for (const tip of tips) {
     const row = el("div", "tip-row");
     const iconBox = el("div", "tip-icon");
@@ -273,10 +349,90 @@ export function renderWelcome(): HTMLElement {
     const textCol = el("div");
     textCol.append(el("h3", "tip-title", tip.title), el("p", "tip-desc", tip.desc));
     row.append(iconBox, textCol);
-    list.appendChild(row);
+    wrap.appendChild(row);
   }
-  card.appendChild(list);
+  return wrap;
+}
+
+export function renderWelcome(): HTMLElement {
+  const card = el("section", "card");
+  const head = el("h2", "welcome-head");
+  head.append(createIcon("compass"), document.createTextNode("怎麼查？"));
+  card.append(head, renderWelcomeContent());
   return card;
+}
+
+export function renderHomeShelf(options: {
+  favorites: Array<{ char: string; fastestCode: string | null }>;
+  history: string[];
+  onLookup: (q: string) => void;
+  onRemoveHistory: (q: string) => void;
+  onClearHistory: () => void;
+  onStartFavQuiz: () => void;
+}): HTMLElement {
+  const wrap = el("div", "home-shelf");
+
+  if (options.favorites.length > 0) {
+    const favCard = el("section", "card is-dense");
+    const head = el("div", "shelf-head");
+    head.appendChild(
+      el("h2", "section-label", `常忘字收藏（${options.favorites.length}）`),
+    );
+    const quizBtn = el("button", "mini-link-btn", "抽考收藏");
+    quizBtn.type = "button";
+    quizBtn.addEventListener("click", options.onStartFavQuiz);
+    head.appendChild(quizBtn);
+
+    const grid = el("div", "fav-grid");
+    for (const item of options.favorites) {
+      const btn = el("button", "fav-tile");
+      btn.type = "button";
+      btn.setAttribute("aria-label", `查詢收藏字「${item.char}」`);
+      btn.appendChild(el("span", "fav-char", item.char));
+      if (item.fastestCode) {
+        btn.appendChild(el("span", "fav-code", item.fastestCode));
+      }
+      btn.addEventListener("click", () => options.onLookup(item.char));
+      grid.appendChild(btn);
+    }
+    favCard.append(head, grid);
+    wrap.appendChild(favCard);
+  }
+
+  if (options.history.length > 0) {
+    const histCard = el("section", "card is-dense");
+    const head = el("div", "shelf-head");
+    head.appendChild(el("h2", "section-label", "最近查詢"));
+    const clearBtn = el("button", "mini-link-btn", "清空");
+    clearBtn.type = "button";
+    clearBtn.addEventListener("click", options.onClearHistory);
+    head.appendChild(clearBtn);
+
+    const list = el("div", "hist-list");
+    for (const q of options.history) {
+      const pill = el("span", "hist-pill");
+      const openBtn = el("button", "hist-open", q);
+      openBtn.type = "button";
+      openBtn.addEventListener("click", () => options.onLookup(q));
+      const delBtn = el("button", "hist-del");
+      delBtn.type = "button";
+      delBtn.setAttribute("aria-label", `移除歷史「${q}」`);
+      delBtn.appendChild(createIcon("clear"));
+      delBtn.addEventListener("click", () => options.onRemoveHistory(q));
+      pill.append(openBtn, delBtn);
+      list.appendChild(pill);
+    }
+    histCard.append(head, list);
+    wrap.appendChild(histCard);
+  }
+
+  const details = el("details", "guide-disclosure");
+  const summary = el("summary", "guide-summary", "怎麼查？（支援萬用字元、同音字、拼音與字根抽考）");
+  const body = el("div", "guide-body");
+  body.appendChild(renderWelcomeContent());
+  details.append(summary, body);
+  wrap.appendChild(details);
+  return wrap;
 }
 
 export function renderNoCodeMatch(query: string): HTMLElement {
@@ -287,7 +443,7 @@ export function renderNoCodeMatch(query: string): HTMLElement {
     el(
       "p",
       "muted-note",
-      "請確認輸入的嘸蝦米字碼是否正確。擴充字（罕用字）的字碼通常以 ; 結尾，日文假名的字碼常含逗號或句點。",
+      "可搭配萬用字元 ?（單一碼）或 *（任意碼）搜尋，例如 O?F 或 O*F。",
     ),
   );
   return card;
@@ -307,13 +463,17 @@ export function renderNoZhuyinMatch(displayQuery: string): HTMLElement {
   return card;
 }
 
+export function renderNoGenericMatch(title: string, hint: string): HTMLElement {
+  const card = el("section", "card state-card");
+  card.append(createIcon("searchOff"), el("h3", "tip-title", title), el("p", "muted-note", hint));
+  return card;
+}
+
 function makeSection(title: string, items: string[]): HTMLElement {
   const sec = el("section", "dialog-section");
   sec.appendChild(el("h3", undefined, title));
   const ul = el("ul", "dialog-list");
-  for (const item of items) {
-    ul.appendChild(el("li", undefined, item));
-  }
+  for (const item of items) ul.appendChild(el("li", undefined, item));
   sec.appendChild(ul);
   return sec;
 }
@@ -342,18 +502,17 @@ export function renderAboutDialog(meta: MetaData | null): HTMLDialogElement {
     el(
       "p",
       undefined,
-      "查蝦米（BCSapp / BoshiamyCodeSearch App）：以字查碼、以碼查字、以注音查字，附注音、漢語拼音、通用拼音三種讀音。所有資料與 WOFF2 字型皆打包於本機，可完全離線使用。",
+      "查蝦米（BCSapp / BoshiamyCodeSearch App）：整合以字查碼、以碼／萬用字元反查、注音／同音／拼音查字、常忘字收藏與抽考、以及 26 鍵字根與一二碼速查表，全離線執行。",
     ),
   );
 
   body.appendChild(
     makeSection("功能", [
-      "以字查碼：輸入單字或整段文字，逐字顯示字碼、讀音與字元標註。",
-      "以碼查字：輸入嘸蝦米碼（如 OVFF），完全相同者優先，其餘為前綴符合的字；同時查詢繁中、簡中、日文與擴充字。",
-      "以注音查字：點選「ㄅ」展開可收放螢幕注音鍵盤（支援順序分區／標準大千切換），或直接輸入注音查詢同音字與字碼。",
-      "六種外觀主題：暖紙、晴藍、竹青（淺色）與墨硯、夜海、松夜（暗色），可於右上角「設定」隨時切換。",
-      "字元標註：繁體字標示「簡」與對應簡體，簡體字標示「繁」與對應繁體，擴充字標示「擴充字」，日文假名標示平假名↔片假名對照；對照字會放大並加上底色。",
-      "點擊字碼徽章或讀音列的複製圖示即可複製。「簡碼」為 RIME ~ 簡碼／替代拆碼；「補充」為僅見於 liu57a 表者；未加標籤者為標準碼。",
+      "以字查碼：點擊大字複製該字、點擊對照字跳轉查詢、點擊注音徽章查同音字；多碼字自動標示「最簡」。",
+      "以碼反查：支援精確＋前綴查詢與萬用字元（O?F、O*F）。",
+      "以音查字：點擊「ㄅ」展開雙排列注音鍵盤，或輸入注音（ㄨˇ）、同音字（'蝦）、拼音（'xia、'wu3）；常用字優先排序。",
+      "學習輔助：星號收藏常忘字（支援 JSON 匯出／匯入）、最近查詢 12 筆、26 鍵字根與一二碼簡碼表、抽考模式。",
+      "跨視窗同步：六種外觀主題（暖紙／晴藍／竹青／墨硯／夜海／松夜）、注音排列、收藏與歷史即時同步。",
     ]),
   );
 
@@ -361,9 +520,9 @@ export function renderAboutDialog(meta: MetaData | null): HTMLDialogElement {
     makeSection("資料來源", [
       "嘸蝦米碼表（主）：housechou/RIME-Liur2024（liur_Trad、liur_TradToSimp、liur_Japan、liur_TradExt）。",
       "嘸蝦米碼表（輔）：amigo821/my-cin-tables 的 boshiamy261012.cin（liu57a_ersu，© 行易有限公司，Free for non-commercial use）。",
-      "讀音：Unicode Unihan 18.0.0 的 kMandarin、kXHC1983、kTGHZ2013、kHanyuPinyin。",
-      "繁簡對照：OpenCC TSCharacters.txt（繁→簡）與 STCharacters.txt（簡→繁），皆取第一候選（Apache-2.0）。",
-      "字型：Noto Sans CJK TC（SIL OFL 1.1）、遍黑體 Plangothic P1（SIL OFL 1.1）、DejaVu Sans（Bitstream Vera／DejaVu）；已裁切並轉為 WOFF2，改名為 BoshiamySans／BoshiamyRare／BoshiamySymbols，授權檔附於 fonts/。",
+      "讀音：Unicode Unihan 18.0.0；常用字排序依 Big5 Level-1（5,401 字筆畫順）。",
+      "繁簡對照：OpenCC TSCharacters.txt / STCharacters.txt（Apache-2.0）。",
+      "字型：Noto Sans CJK TC、遍黑體 Plangothic P1、DejaVu Sans（已裁切改名轉 WOFF2，授權檔附於 fonts/）。",
     ]),
   );
 
@@ -407,12 +566,13 @@ export function renderAboutDialog(meta: MetaData | null): HTMLDialogElement {
   );
   body.appendChild(alertBox);
 
-  const metaNote = el(
-    "p",
-    "dialog-meta",
-    meta ? `參考網站：boshiamy.then.tw · 資料產生時間：${meta.generatedAt}` : "參考網站：boshiamy.then.tw",
+  body.appendChild(
+    el(
+      "p",
+      "dialog-meta",
+      meta ? `參考網站：boshiamy.then.tw · 資料產生時間：${meta.generatedAt}` : "參考網站：boshiamy.then.tw",
+    ),
   );
-  body.appendChild(metaNote);
 
   const footer = el("footer", "dialog-footer");
   const closeBtn = el("button", "btn", "關閉");

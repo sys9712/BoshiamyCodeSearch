@@ -344,4 +344,77 @@ describe("SearchService & UnifiedDataset", () => {
       expect(data.get("學")?.length).toBeGreaterThan(0);
     });
   });
+
+  describe("進階查詢、常用字排序、簡碼表、抽考與匯出匯入", () => {
+    it("Big5-L1 常用字排序優先", () => {
+      expect(dataset.commonChars.length).toBe(5401);
+      expect(search.lookupZhuyin("ㄨˇ", 10).matches[0].char).toBe("五");
+      expect(search.lookupZhuyin("ㄒㄧㄚ", 5).matches.map((m) => m.char)).toContain("蝦");
+      expect(search.lookupZhuyin("˙ㄉㄜ", 5).matches[0].char).toBe("的");
+    });
+
+    it("萬用字元反查並保留原有標點字碼", () => {
+      expect(search.classify("'")).toBe("code");
+      expect(search.classify("''")).toBe("code");
+      expect(search.classify("'V")).toBe("code");
+      expect(search.classify("O?F")).toBe("code");
+      expect(search.classify("O*F")).toBe("code");
+      expect(search.lookupCode("?VFF", 50).matches.map((m) => m.entry.char)).toContain("嘸");
+      expect(search.lookupCode("O*F", 100).matches.map((m) => m.entry.char)).toContain("嘸");
+    });
+
+    it("同音字與漢語／通用拼音查詢", () => {
+      expect(search.classify("'蝦")).toBe("homophone");
+      const homo = search.lookupHomophones("'蝦", 30);
+      expect(homo.sourceChar).toBe("蝦");
+      expect(homo.matches.map((m) => m.char)).toContain("蝦");
+      expect(homo.matches.map((m) => m.char)).toContain("瞎");
+
+      expect(search.classify("'xia")).toBe("pinyin");
+      expect(search.classify("'wu3")).toBe("pinyin");
+      expect(search.classify("'jhih1")).toBe("pinyin");
+      expect(search.classify("'lv3")).toBe("pinyin");
+
+      expect(search.lookupPinyin("'xia", 10).matches.map((m) => m.char)).toContain("蝦");
+      expect(search.lookupPinyin("'wu3", 10).matches.map((m) => m.char)).toContain("五");
+      expect(search.lookupPinyin("'jhih1", 10).matches.map((m) => m.char)).toContain("知");
+      expect(search.lookupPinyin("'lv3", 10).matches.map((m) => m.char)).toContain("旅");
+    });
+
+    it("一碼／兩碼簡碼表與最簡碼挑選", async () => {
+      const { getFastestCode } = await import("../src/core/search");
+      expect(getFastestCode(search.lookupCharacter("嘸")!.codes)).toBe("OEK");
+      const oneKey = search.getShortCodeTable(1);
+      expect(oneKey).toHaveLength(26);
+      expect(oneKey.find((x) => x.code === "W")?.entry.char).toBe("五");
+      const twoKeyA = search.getShortCodeTable(2, "A");
+      expect(twoKeyA.length).toBeGreaterThan(0);
+      expect(twoKeyA.every((x) => x.code.length === 2 && x.code.startsWith("A"))).toBe(true);
+    });
+
+    it("抽考邏輯支援標準碼與簡碼、漸進提示與統計", async () => {
+      const { checkQuizAnswer, createQuizStats, getQuizHint, recordQuizResult } = await import(
+        "../src/core/quiz"
+      );
+      const wu = search.lookupCharacter("嘸")!;
+      expect(checkQuizAnswer(wu, "ovff")).toMatchObject({ correct: true, isShort: false });
+      expect(checkQuizAnswer(wu, "ogl")).toMatchObject({ correct: true, isShort: true });
+      expect(checkQuizAnswer(wu, "nope")).toMatchObject({ correct: false, fastestCode: "OEK" });
+      expect(getQuizHint(wu, 1)).toBe("O··");
+      expect(getQuizHint(wu, 2)).toContain("OVFF");
+
+      let stats = createQuizStats();
+      stats = recordQuizResult(stats, "嘸", true);
+      stats = recordQuizResult(stats, "蝦", false);
+      expect(stats).toEqual({ answered: 2, correct: 1, streak: 0, missed: ["蝦"] });
+    });
+
+    it("收藏 JSON 匯出與匯入消毒去重", async () => {
+      const { exportFavoritesJson, parseFavoritesJson } = await import("../src/platform/bridge");
+      const json = exportFavoritesJson(["嘸", "蝦"]);
+      expect(parseFavoritesJson(json)).toEqual(["嘸", "蝦"]);
+      expect(parseFavoritesJson('["嘸蝦", "蝦", 123, ""]')).toEqual(["嘸", "蝦"]);
+      expect(() => parseFavoritesJson('{"bad": true}')).toThrow();
+    });
+  });
 });

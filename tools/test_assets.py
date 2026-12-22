@@ -28,6 +28,7 @@ class AssetsTest(unittest.TestCase):
     def test_dataset_count_and_no_ct(self) -> None:
         self.assertEqual(len(self.dataset["chars"]), 76363)
         self.assertEqual(len(self.dataset["chars"]), len(self.dataset["codes"]))
+        self.assertEqual(len(self.dataset.get("common", "")), 5401)
         self.assertFalse((DATA_DIR / "modes").exists())
         self.assertFalse((DATA_DIR / "ct.json").exists())
 

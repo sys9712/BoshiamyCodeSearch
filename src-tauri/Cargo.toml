@@ -16,4 +16,6 @@ tauri = { version = "2.13", features = ["tray-icon", "image-png", "linux-ksni"] 
 tauri-plugin-positioner = { version = "2.4", features = ["tray-icon"] }
 tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-single-instance = "2.5"
+tauri-plugin-global-shortcut = "2.4"
+tauri-plugin-autostart = "2.7"
 serde = { version = "1", features = ["derive"] }

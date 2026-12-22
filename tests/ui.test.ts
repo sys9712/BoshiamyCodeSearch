@@ -37,14 +37,22 @@ function makeRepo(overrides?: { fail?: boolean }) {
 
 function makeBridge(options?: {
   mode?: WindowMode;
+  isTauri?: boolean;
   clipboard?: () => Promise<string | null>;
   writeClipboard?: (text: string) => Promise<void>;
 }) {
   const mode = options?.mode ?? "standalone";
+  const isTauri = options?.isTauri ?? mode !== "web";
   let theme: ThemeId | "system" = "paper";
   let layout: ZhuyinLayout = "sequential";
+  let autoClipboard = false;
+  let globalShortcut = "Alt+Shift+B";
+  let autostart = false;
+  let favorites: string[] = [];
+  let history: string[] = [];
   let focusCb: (() => void) | null = null;
   let setQueryCb: ((q: string) => void) | null = null;
+  let prefsCb: ((prefs: Record<string, unknown>) => void) | null = null;
   const openStandalone = vi.fn(async (_q: string) => {});
   const hideTray = vi.fn(async () => {});
   const setPinned = vi.fn(async (_p: boolean) => {});
@@ -54,14 +62,35 @@ function makeBridge(options?: {
   const setZhuyinLayout = vi.fn((l: ZhuyinLayout) => {
     layout = l;
   });
+  const setAutoClipboard = vi.fn((v: boolean) => {
+    autoClipboard = v;
+  });
+  const setGlobalShortcut = vi.fn(async (s: string) => {
+    globalShortcut = s;
+    return { ok: true };
+  });
+  const getAutostart = vi.fn(async () => autostart);
+  const setAutostart = vi.fn(async (v: boolean) => {
+    autostart = v;
+    return v;
+  });
+  const setFavorites = vi.fn((list: string[]) => {
+    favorites = list;
+  });
+  const setHistory = vi.fn((list: string[]) => {
+    history = list;
+  });
   const writeClipboard = options?.writeClipboard ?? vi.fn(async (_t: string) => {});
 
   const bridge: PlatformBridge = {
     mode,
+    isTauri,
     capabilities: {
       canPin: mode === "tray",
       canPopout: mode === "tray",
       canHide: mode === "tray",
+      canGlobalShortcut: isTauri,
+      canAutostart: isTauri,
     },
     readClipboard: options?.clipboard ?? (async () => null),
     writeClipboard,
@@ -80,10 +109,26 @@ function makeBridge(options?: {
         setQueryCb = null;
       };
     },
+    onPreferencesChanged: (cb) => {
+      prefsCb = (p) => cb(p);
+      return () => {
+        prefsCb = null;
+      };
+    },
     getTheme: () => theme,
     setTheme,
     getZhuyinLayout: () => layout,
     setZhuyinLayout,
+    getAutoClipboard: () => autoClipboard,
+    setAutoClipboard,
+    getGlobalShortcut: () => globalShortcut,
+    setGlobalShortcut,
+    getAutostart,
+    setAutostart,
+    getFavorites: () => favorites,
+    setFavorites,
+    getHistory: () => history,
+    setHistory,
   };
 
   return {
@@ -93,9 +138,15 @@ function makeBridge(options?: {
     setPinned,
     setTheme,
     setZhuyinLayout,
+    setAutoClipboard,
+    setGlobalShortcut,
+    setAutostart,
+    setFavorites,
+    setHistory,
     writeClipboard,
     triggerFocus: () => focusCb?.(),
     triggerSetQuery: (q: string) => setQueryCb?.(q),
+    triggerPrefsChanged: (p: Record<string, unknown>) => prefsCb?.(p),
   };
 }
 
@@ -156,7 +207,7 @@ describe("BCSapp（查蝦米）UI", () => {
     expect(root.textContent).toContain("怎麼查？");
     expect(root.textContent).toContain("自動辨識");
     expect(root.textContent).not.toContain("打繁出簡");
-    expect(input.placeholder).toBe("輸入漢字、注音或字碼");
+    expect(input.placeholder).toBe("輸入漢字、注音、'拼音或字碼");
   });
 
   it("輸入「嘸」顯示字碼、讀音與繁簡標註", async () => {
@@ -168,7 +219,7 @@ describe("BCSapp（查蝦米）UI", () => {
     const badgeTexts = chips().flatMap((el) =>
       Array.from(el.querySelectorAll(".code-badge")).map((b) => b.textContent),
     );
-    expect(badgeTexts).toEqual(["簡碼"]);
+    expect(badgeTexts).toEqual(["最簡", "簡碼"]);
     expect(noteLabel("嘸")?.textContent).toBe("簡");
     expect(noteTarget("嘸")?.textContent).toBe("呒");
     expect(root.textContent).toContain("ㄨˇ");
@@ -450,5 +501,137 @@ describe("BCSapp（查蝦米）UI", () => {
     standalone.mock.triggerSetQuery("蝦");
     expect(standalone.input.value).toBe("蝦");
     expect(standalone.chip("CFA")).toHaveLength(1);
+  });
+
+  it("跨視窗偏好同步會即時更新主題、注音排列與收藏", async () => {
+    const { root, mock } = await setup({ mode: "standalone" });
+    mock.triggerPrefsChanged({ theme: "ocean", zhuyinLayout: "daqian", favorites: ["嘸"] });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("ocean");
+    root.querySelector<HTMLButtonElement>('[data-testid="zhuyin-toggle-button"]')!.click();
+    expect(root.querySelector("#zhuyin-keyboard")?.getAttribute("data-layout")).toBe("daqian");
+    expect(root.textContent).toContain("常忘字收藏（1）");
+    expect(root.textContent).toContain("嘸");
+  });
+
+  it("點擊大字複製、點擊對照字與注音徽章跳轉查詢", async () => {
+    const writeClipboard = vi.fn(async () => {});
+    const { root, input, enter, chip, noteTarget } = await setup({ writeClipboard });
+    enter("嘸");
+
+    root.querySelector<HTMLButtonElement>("button.glyph-box")!.click();
+    await flush();
+    expect(writeClipboard).toHaveBeenCalledWith("嘸");
+    expect(root.querySelector(".toast")?.textContent).toBe("已複製「嘸」");
+
+    (noteTarget("嘸") as HTMLButtonElement).click();
+    expect(input.value).toBe("呒");
+    expect(chip("OVFF")).toHaveLength(1);
+
+    root.querySelector<HTMLButtonElement>("button.zhuyin-pill")!.click();
+    expect(input.value).toBe("ㄇˊ");
+    expect(root.textContent).toContain("找到");
+  });
+
+  it("收藏星號、首頁紀錄架與清除紀錄、抽考收藏跳轉", async () => {
+    const { root, input, enter } = await setup();
+    enter("嘸");
+    root.querySelector<HTMLButtonElement>('[data-testid="fav-嘸"]')!.click();
+    expect(root.querySelector('[data-testid="fav-嘸"]')?.getAttribute("aria-pressed")).toBe("true");
+
+    // 清除搜尋回到首頁，顯示收藏與折疊說明
+    root.querySelector<HTMLButtonElement>('[aria-label="清除"]')!.click();
+    expect(root.textContent).toContain("常忘字收藏（1）");
+    expect(root.querySelector("details.guide-disclosure")?.hasAttribute("open")).toBe(false);
+
+    // 透過範例帶入紀錄並清除
+    root.querySelector<HTMLButtonElement>(".example-chip")!.click();
+    root.querySelector<HTMLButtonElement>('[aria-label="清除"]')!.click();
+    expect(root.textContent).toContain("最近查詢");
+    Array.from(root.querySelectorAll<HTMLButtonElement>(".mini-link-btn"))
+      .find((b) => b.textContent === "清空")!
+      .click();
+    expect(root.textContent).not.toContain("最近查詢");
+
+    // 點「抽考收藏」切至抽考且題庫為常忘字收藏
+    Array.from(root.querySelectorAll<HTMLButtonElement>(".mini-link-btn"))
+      .find((b) => b.textContent === "抽考收藏")!
+      .click();
+    const quizTab = root.querySelector<HTMLButtonElement>('[data-tab="quiz"]')!;
+    expect(quizTab.getAttribute("aria-selected")).toBe("true");
+    const favSourceBtn = Array.from(root.querySelectorAll<HTMLButtonElement>(".sub-tab")).find(
+      (b) => b.textContent === "常忘字收藏",
+    )!;
+    expect(favSourceBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector(".quiz-glyph")?.textContent).toBe("嘸");
+    expect(input.value).toBe("");
+  });
+
+  it("自動剪貼簿秒查預設關閉，開啟後 ≤ 12 字自動查詢且超過忽略", async () => {
+    let clip = "蝦";
+    const { root, input, mock } = await setup({
+      mode: "tray",
+      clipboard: async () => clip,
+    });
+    expect(input.value).toBe("");
+
+    // 開啟自動秒查
+    root.querySelector<HTMLButtonElement>('[aria-label="設定"]')!.click();
+    const toggle = root.querySelector<HTMLInputElement>('[data-testid="auto-clipboard-toggle"]')!;
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(mock.setAutoClipboard).toHaveBeenCalledWith(true);
+
+    mock.triggerFocus();
+    await flush();
+    expect(input.value).toBe("蝦");
+
+    clip = "這是一段超過十二個字元的長文字測試內容";
+    mock.triggerFocus();
+    await flush();
+    expect(input.value).toBe("蝦");
+  });
+
+  it("字根與抽考分頁支援篩選、一碼／兩碼表、漸進提示與答題判定", async () => {
+    const { root, mock } = await setup({ mode: "tray" });
+    mock.setFavorites(["嘸"]);
+    mock.triggerPrefsChanged({ favorites: ["嘸"] });
+
+    // 字根分頁
+    root.querySelector<HTMLButtonElement>('[data-tab="roots"]')!.click();
+    expect(root.querySelectorAll(".root-card")).toHaveLength(26);
+    const filter = root.querySelector<HTMLInputElement>(".roots-filter")!;
+    filter.value = "W";
+    filter.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelectorAll(".root-card")).toHaveLength(1);
+
+    Array.from(root.querySelectorAll<HTMLButtonElement>(".sub-tab"))
+      .find((b) => b.textContent === "一碼／兩碼簡碼表")!
+      .click();
+    expect(root.querySelectorAll(".short-cell")).toHaveLength(26);
+
+    // 抽考分頁：先切到常忘字收藏（「嘸」）
+    root.querySelector<HTMLButtonElement>('[data-tab="quiz"]')!.click();
+    Array.from(root.querySelectorAll<HTMLButtonElement>(".sub-tab"))
+      .find((b) => b.textContent === "常忘字收藏")!
+      .click();
+    expect(root.querySelector(".quiz-glyph")?.textContent).toBe("嘸");
+
+    const hintBtn = Array.from(root.querySelectorAll<HTMLButtonElement>(".quiz-actions .btn")).find(
+      (b) => b.textContent === "提示首碼",
+    )!;
+    hintBtn.click();
+    expect(root.querySelector(".quiz-hint")?.textContent).toContain("O··");
+
+    const qInput = root.querySelector<HTMLInputElement>(".quiz-input")!;
+    qInput.value = "ogl";
+    root.querySelector<HTMLFormElement>(".quiz-form")!.dispatchEvent(
+      new Event("submit", { bubbles: true, cancelable: true }),
+    );
+    expect(root.querySelector(".quiz-feedback")?.textContent).toContain("答對了");
+    expect(root.querySelector(".quiz-feedback")?.textContent).toContain("簡碼");
+
+    // Tray 重新顯示自動切回查碼分頁
+    mock.triggerFocus();
+    expect(root.querySelector('[data-tab="lookup"]')?.getAttribute("aria-selected")).toBe("true");
   });
 });

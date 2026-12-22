@@ -391,7 +391,20 @@ def merge_unified_dataset(
         if note is not None:
             notes[ch] = note
 
-    return {"chars": order, "codes": codes, "notes": notes}
+    common_pairs: list[tuple[int, str]] = []
+    for ch in order:
+        try:
+            encoded = ch.encode("cp950")
+        except UnicodeEncodeError:
+            continue
+        if len(encoded) == 2:
+            val = (encoded[0] << 8) | encoded[1]
+            if 0xA440 <= val <= 0xC67E:
+                common_pairs.append((val, ch))
+    common_pairs.sort()
+    common = "".join(ch for _val, ch in common_pairs)
+
+    return {"chars": order, "codes": codes, "notes": notes, "common": common}
 
 
 def build() -> dict:

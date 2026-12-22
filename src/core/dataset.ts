@@ -17,10 +17,12 @@ export class UnifiedDataset {
   readonly chars: string[];
   readonly codes: CodeEntry[][];
   readonly glyphNotes: Map<string, GlyphNote>;
+  readonly commonChars: string[];
+  readonly commonRank = new Map<string, number>();
 
   private readonly indexByChar = new Map<string, number>();
   private readonly reverseIndex = new Map<string, number[]>();
-  private readonly sortedCodes: string[];
+  readonly sortedCodes: string[];
 
   constructor(raw: RawDataset) {
     if (raw.chars.length !== raw.codes.length) {
@@ -34,6 +36,11 @@ export class UnifiedDataset {
     for (const [char, noteRaw] of Object.entries(raw.notes)) {
       const parsed = parseGlyphNote(noteRaw);
       if (parsed) this.glyphNotes.set(char, parsed);
+    }
+
+    this.commonChars = raw.common ? Array.from(raw.common) : [];
+    for (let i = 0; i < this.commonChars.length; i++) {
+      this.commonRank.set(this.commonChars[i], i);
     }
 
     for (let i = 0; i < this.chars.length; i++) {
@@ -60,6 +67,16 @@ export class UnifiedDataset {
 
   candidatesForCode(code: string): readonly number[] {
     return this.reverseIndex.get(code) ?? [];
+  }
+
+  shortestCodeLength(index: number): number {
+    const entries = this.codes[index];
+    if (!entries || entries.length === 0) return 99;
+    let min = entries[0].code.length;
+    for (let i = 1; i < entries.length; i++) {
+      if (entries[i].code.length < min) min = entries[i].code.length;
+    }
+    return min;
   }
 
   codesWithPrefix(prefix: string): string[] {
