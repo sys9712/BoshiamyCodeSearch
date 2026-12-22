@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       chrome:
-        description: "Build Chrome Extension (MV3 zip)"
+        description: "Build Chrome Extension (MV3 .zip & .crx)"
         type: boolean
         default: true
 
@@ -100,6 +100,8 @@ jobs:
 
       - name: Build Chrome MV3 extension
         if: matrix.os_kind == 'chrome'
+        env:
+          CRX_PRIVATE_KEY: ${{ secrets.CRX_PRIVATE_KEY }}
         run: node tools/build_extension.mjs
 
       - name: Run Rust unit tests
@@ -120,12 +122,14 @@ jobs:
           npm run tauri build -- --bundles app ${{ matrix.args }}
           ditto -c -k --keepParent "src-tauri/target/${{ matrix.target }}/release/bundle/macos/BCSapp.app" "BCSapp-${{ matrix.name }}.zip"
 
-      - name: Upload Chrome extension zip
+      - name: Upload Chrome extension package
         if: matrix.os_kind == 'chrome'
         uses: actions/upload-artifact@v4
         with:
           name: BCSapp-chrome-ext
-          path: BCSapp-chrome-ext.zip
+          path: |
+            BCSapp-chrome-ext.zip
+            BCSapp-chrome-ext.crx
           if-no-files-found: error
 
       - name: Upload Linux binary

@@ -2,6 +2,9 @@ node_modules/
 dist/
 dist-ext/
 BCSapp-chrome-ext.zip
+BCSapp-chrome-ext.crx
+extension/keys/
+*.pem
 src-tauri/target/
 tools/raw/
 tools/__pycache__/

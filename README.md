@@ -17,7 +17,7 @@
 - **桌面雙視窗與 Chrome MV3 擴充功能**：
   - **Tray Popover（`560 × 640`）**：右方字碼單行不換行；Linux 使用 `linux-ksni` 後端支援雙擊／單擊（含 450ms 防誤關保護）；喚出時自動切回「查碼」分頁。
   - **獨立視窗（`860 × 700`）**：關閉時縮小常駐系統列；提供剪貼簿自動秒查開關（預設關閉、≤ 12 字）、全域快捷鍵（預設 `Alt+Shift+B`，Wayland 提供 `bcsapp --tray` 指令複製）與開機自動常駐（預設關閉）。
-  - **Chrome MV3 擴充功能（`BCSapp-chrome-ext.zip`）**：工具列 Popup（`560 × 600`、`Alt+Shift+B`）、反白右鍵選單 → Side Panel、一鍵彈出新分頁；最小權限 `["storage", "contextMenus", "sidePanel"]`，100% 離線。
+  - **Chrome MV3 擴充功能（`BCSapp-chrome-ext.zip` / `.crx`）**：工具列 Popup（`560 × 600`、`Alt+Shift+B`）、反白右鍵選單 → Side Panel、一鍵彈出新分頁；最小權限 `["storage", "contextMenus", "sidePanel"]`，100% 離線。
 - **簡明高對比圖示**：`tools/build_icons.py` 產生粗體白字外框「嘸」圖示（琥珀底 `#B45309`＋米白框 `#FEF3C7`），於深淺色系統列與瀏覽器工具列皆易辨識。
 - **完整離線 WOFF2 字型**：三套改名子集轉為 WOFF2（總計 10.6 MB），罕用字與符號附精確 `unicode-range`。
 - **無障礙與 IME 保護**：原生 `<button>` 與 `<dialog>`、遵循 `prefers-reduced-motion`、所有 Enter／Escape 快捷鍵避開 `isComposing`。
@@ -36,7 +36,7 @@
 ├── src/platform/        唯一平台橋接層（Tauri v2 / Chrome MV3 / Web 同步與視窗能力）
 ├── src/ui/              6 套主題 Token、字根／抽考視圖、注音鍵盤、SVG 圖示與無 XSS DOM 元件
 ├── src-tauri/           Tauri v2 Rust 桌面殼（linux-ksni Tray、global-shortcut、autostart）
-├── tools/               資料合併、圖示產生、WOFF2 字型與擴充功能打包腳本（build_extension.mjs）
+├── tools/               資料合併、圖示產生、WOFF2 字型、擴充功能打包與 CRX3 簽章腳本（build_extension.mjs、pack_crx.mjs）
 └── tests/               Vitest 單元、注音、主題對比、UI 與擴充功能整合測試
 ```
 
@@ -48,7 +48,7 @@ npm install
 npm test
 npm run build
 
-# 打包 Chrome MV3 擴充功能（輸出 dist-ext/ 與 BCSapp-chrome-ext.zip）
+# 打包 Chrome MV3 擴充功能（同時輸出 dist-ext/、BCSapp-chrome-ext.zip 與 .crx）
 npm run build:ext
 
 # 啟動桌面開發模式 / 單一執行檔建置
@@ -69,7 +69,7 @@ Linux 建置相依套件（Ubuntu 24.04）：
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev libxdo-dev
 ```
 
-GitHub Actions（`.github/workflows/release.yml`）手動觸發（`workflow_dispatch`）時可勾選要編譯的目標（`linux` 與 `chrome` 預設勾選，另可勾選 `windows`、`macos`），並上傳 Artifacts（`BCSapp-chrome-ext`、`BCSapp-linux`、`BCSapp-windows`、`BCSapp-macos-*.zip`）；推送 `v*` tag 時會建立草稿 Release。
+GitHub Actions（`.github/workflows/release.yml`）手動觸發（`workflow_dispatch`）時可勾選要編譯的目標（`linux` 與 `chrome` 預設勾選，另可勾選 `windows`、`macos`），並上傳 Artifacts（`BCSapp-chrome-ext` 含 `.zip` 與 `.crx`、`BCSapp-linux`、`BCSapp-windows`、`BCSapp-macos-*.zip`）；推送 `v*` tag 時會建立草稿 Release。設定 Repo Secret `CRX_PRIVATE_KEY` 可讓 CI `.crx` 維持固定 Extension ID。
 
 ## 資料與字型授權
 

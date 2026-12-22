@@ -215,4 +215,36 @@ describe("Chrome MV3 extension integration", () => {
     mock.emitMessage({ type: "bcsapp:set-query", query: "對" });
     expect(input.value).toBe("對");
   });
+
+  it("CRX3 packer signs valid header, deterministic Extension ID, and detects tampering", async () => {
+    const crypto = await import("node:crypto");
+    const { buildCrx3Buffer, crxIdToExtensionId, verifyCrx3 } = await import(
+      // @ts-expect-error ESM tool script without .d.ts
+      "../tools/pack_crx.mjs"
+    );
+    const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+    });
+    const fakeZip = Buffer.from("PK\x03\x04bcsapp-test-payload");
+    const { crxBuffer, extensionId, crxId } = buildCrx3Buffer(fakeZip, privateKey);
+
+    expect(crxBuffer.subarray(0, 4).toString("ascii")).toBe("Cr24");
+    expect(crxBuffer.readUInt32LE(4)).toBe(3);
+    expect(extensionId).toMatch(/^[a-p]{32}$/);
+
+    const spkiDer = publicKey.export({ type: "spki", format: "der" });
+    const expectedIdBuf = crypto.createHash("sha256").update(spkiDer).digest().subarray(0, 16);
+    expect(crxId).toBe(expectedIdBuf.toString("hex"));
+    expect(extensionId).toBe(crxIdToExtensionId(expectedIdBuf));
+
+    const check = verifyCrx3(crxBuffer);
+    expect(check.valid).toBe(true);
+    expect(check.extensionId).toBe(extensionId);
+    expect(check.zipBytes.equals(fakeZip)).toBe(true);
+
+    // Flipping a single byte inside embedded ZIP must fail RSA-SHA256 verification
+    const tampered = Buffer.from(crxBuffer);
+    tampered[tampered.length - 1] ^= 0xff;
+    expect(verifyCrx3(tampered).valid).toBe(false);
+  });
 });

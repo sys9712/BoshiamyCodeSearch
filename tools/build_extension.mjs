@@ -2,12 +2,14 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { build } from "vite";
+import { packCrx3, verifyCrx3 } from "./pack_crx.mjs";
 
 const ROOT = resolve(process.cwd());
 const DIST_DIR = resolve(ROOT, "dist");
 const OUT_DIR = resolve(ROOT, "dist-ext");
 const EXT_DIR = resolve(ROOT, "extension");
 const ZIP_PATH = resolve(ROOT, "BCSapp-chrome-ext.zip");
+const CRX_PATH = resolve(ROOT, "BCSapp-chrome-ext.crx");
 
 if (!existsSync(resolve(DIST_DIR, "index.html"))) {
   throw new Error("dist/index.html not found — run `npm run build` first.");
@@ -85,5 +87,19 @@ with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compressle
 
 const zipBytes = statSync(ZIP_PATH).size;
 console.log(
-  `Built Chrome MV3 extension: dist-ext/ & BCSapp-chrome-ext.zip (${(zipBytes / (1024 * 1024)).toFixed(2)} MiB)`,
+  `Built Chrome MV3 zip: dist-ext/ & BCSapp-chrome-ext.zip (${(zipBytes / (1024 * 1024)).toFixed(2)} MiB)`,
+);
+
+const crx = packCrx3({ zipPath: ZIP_PATH, crxPath: CRX_PATH });
+const verified = verifyCrx3(CRX_PATH);
+if (!verified.valid) {
+  throw new Error(`CRX3 verification failed: ${verified.reason}`);
+}
+if (crx.ephemeral) {
+  console.warn(
+    "⚠️  CRX_PRIVATE_KEY not set in CI — signed with an ephemeral key (Extension ID will change on next CI build).",
+  );
+}
+console.log(
+  `Built Chrome MV3 CRX3: BCSapp-chrome-ext.crx (${(crx.sizeBytes / (1024 * 1024)).toFixed(2)} MiB) | ID: ${crx.extensionId} | key: ${crx.keySource}`,
 );
