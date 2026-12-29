@@ -1007,12 +1007,113 @@ body[data-mode="tray"] .char-layout:not(.is-dense) {
 }
 
 @media (max-width: 460px) {
+  .results-area {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+
+  .card {
+    padding: var(--space-3);
+  }
+
+  .card.is-dense {
+    padding: 10px;
+  }
+
   .char-layout:not(.is-dense) {
     flex-direction: column;
+    gap: 10px;
+  }
+
+  .char-layout.is-dense {
+    gap: 10px;
   }
 
   .glyph-col {
     align-self: flex-start;
+  }
+
+  .glyph-box:not(.is-compact):not(.is-missing) {
+    width: clamp(68px, 19vw, 84px);
+    height: clamp(68px, 19vw, 84px);
+    font-size: clamp(38px, 10.5vw, 46px);
+  }
+
+  .glyph-box.is-compact {
+    width: 52px;
+    height: 52px;
+    font-size: 28px;
+  }
+
+  .chip-list:not(.is-dense) {
+    gap: 5px;
+  }
+
+  .chip-list.is-dense {
+    gap: 4px;
+  }
+
+  .code-chip:not(.is-dense) {
+    padding: 4px 7px;
+    gap: 4px;
+  }
+
+  .code-chip:not(.is-dense) .code-text {
+    font-size: clamp(13px, 3.8vw, 16px);
+    letter-spacing: 0.03em;
+  }
+
+  .code-chip.is-dense {
+    padding: 3px 6px;
+    gap: 3px;
+  }
+
+  .code-chip.is-dense .code-text {
+    font-size: clamp(12px, 3.4vw, 14px);
+    letter-spacing: 0.02em;
+  }
+
+  .code-badge {
+    font-size: 9px;
+    padding: 1px 4px;
+  }
+}
+
+@media (max-width: 390px) {
+  .glyph-box:not(.is-compact):not(.is-missing) {
+    width: 64px;
+    height: 64px;
+    font-size: 36px;
+  }
+
+  .glyph-box.is-compact {
+    width: 48px;
+    height: 48px;
+    font-size: 26px;
+  }
+
+  .chip-list:not(.is-dense) {
+    gap: 4px;
+  }
+
+  .code-chip:not(.is-dense) {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+
+  .code-chip:not(.is-dense) .code-text {
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+
+  .code-chip.is-dense {
+    padding: 3px 5px;
+    gap: 3px;
+  }
+
+  .code-chip.is-dense .code-text {
+    font-size: 12px;
+    letter-spacing: 0.01em;
   }
 }
 
