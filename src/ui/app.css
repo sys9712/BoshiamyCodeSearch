@@ -1008,12 +1008,12 @@ body[data-mode="tray"] .char-layout:not(.is-dense) {
 
 @media (max-width: 460px) {
   .results-area {
-    padding-left: var(--space-3);
-    padding-right: var(--space-3);
+    padding-left: 10px;
+    padding-right: 10px;
   }
 
   .card {
-    padding: var(--space-3);
+    padding: 10px;
   }
 
   .card.is-dense {
@@ -1021,7 +1021,7 @@ body[data-mode="tray"] .char-layout:not(.is-dense) {
   }
 
   .char-layout:not(.is-dense) {
-    flex-direction: column;
+    flex-direction: row;
     gap: 10px;
   }
 
@@ -1029,61 +1029,10 @@ body[data-mode="tray"] .char-layout:not(.is-dense) {
     gap: 10px;
   }
 
-  .glyph-col {
-    align-self: flex-start;
-  }
-
   .glyph-box:not(.is-compact):not(.is-missing) {
-    width: clamp(68px, 19vw, 84px);
-    height: clamp(68px, 19vw, 84px);
-    font-size: clamp(38px, 10.5vw, 46px);
-  }
-
-  .glyph-box.is-compact {
-    width: 52px;
-    height: 52px;
-    font-size: 28px;
-  }
-
-  .chip-list:not(.is-dense) {
-    gap: 5px;
-  }
-
-  .chip-list.is-dense {
-    gap: 4px;
-  }
-
-  .code-chip:not(.is-dense) {
-    padding: 4px 7px;
-    gap: 4px;
-  }
-
-  .code-chip:not(.is-dense) .code-text {
-    font-size: clamp(13px, 3.8vw, 16px);
-    letter-spacing: 0.03em;
-  }
-
-  .code-chip.is-dense {
-    padding: 3px 6px;
-    gap: 3px;
-  }
-
-  .code-chip.is-dense .code-text {
-    font-size: clamp(12px, 3.4vw, 14px);
-    letter-spacing: 0.02em;
-  }
-
-  .code-badge {
-    font-size: 9px;
-    padding: 1px 4px;
-  }
-}
-
-@media (max-width: 390px) {
-  .glyph-box:not(.is-compact):not(.is-missing) {
-    width: 64px;
-    height: 64px;
-    font-size: 36px;
+    width: clamp(54px, 16vw, 72px);
+    height: clamp(54px, 16vw, 72px);
+    font-size: clamp(30px, 9vw, 40px);
   }
 
   .glyph-box.is-compact {
@@ -1092,28 +1041,97 @@ body[data-mode="tray"] .char-layout:not(.is-dense) {
     font-size: 26px;
   }
 
-  .chip-list:not(.is-dense) {
+  .glyph-note {
+    max-width: 64px;
+    gap: 2px;
+  }
+
+  .note-label {
+    font-size: 10px;
+  }
+
+  .note-target {
+    font-size: 14px;
+    padding: 1px 4px;
+  }
+
+  .chip-list:not(.is-dense),
+  .chip-list.is-dense {
     gap: 4px;
   }
 
-  .code-chip:not(.is-dense) {
-    padding: 4px 6px;
-    gap: 3px;
-  }
-
-  .code-chip:not(.is-dense) .code-text {
-    font-size: 13px;
-    letter-spacing: 0.02em;
-  }
-
+  .code-chip:not(.is-dense),
   .code-chip.is-dense {
     padding: 3px 5px;
     gap: 3px;
   }
 
+  .code-chip:not(.is-dense) .code-text,
   .code-chip.is-dense .code-text {
-    font-size: 12px;
+    font-size: clamp(11.5px, 3.2vw, 14px);
     letter-spacing: 0.01em;
+  }
+
+  .code-badge {
+    font-size: 8.5px;
+    padding: 1px 3px;
+  }
+
+  .reading-row {
+    gap: 4px 6px;
+  }
+
+  .reading-index {
+    width: 18px;
+    height: 18px;
+    font-size: 10px;
+  }
+
+  .zhuyin-pill {
+    font-size: 13px;
+    padding: 1px 5px;
+    letter-spacing: 0.02em;
+  }
+
+  .reading-k {
+    font-size: 11px;
+  }
+
+  .reading-v {
+    font-size: 12.5px;
+  }
+
+  .copy-mini {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+@media (max-width: 390px) {
+  .glyph-box:not(.is-compact):not(.is-missing) {
+    width: 54px;
+    height: 54px;
+    font-size: 30px;
+  }
+
+  .glyph-box.is-compact {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+  }
+
+  .glyph-note {
+    max-width: 58px;
+  }
+
+  .chip-list:not(.is-dense),
+  .chip-list.is-dense {
+    gap: 3px;
+  }
+
+  .code-chip:not(.is-dense) .code-text,
+  .code-chip.is-dense .code-text {
+    font-size: 11.5px;
   }
 }
 
