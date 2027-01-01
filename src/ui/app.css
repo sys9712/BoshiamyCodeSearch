@@ -2144,37 +2144,55 @@ html[data-style="neumorphic"] .style-option.is-selected {
 
 /* Style 3: Glassmorphism */
 html[data-style="glass"] {
-  --glass-surface: rgba(255, 255, 255, 0.72);
-  --glass-subtle: rgba(255, 255, 255, 0.56);
-  --glass-border: rgba(255, 255, 255, 0.65);
-  --glass-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  --glass-surface: rgba(255, 255, 255, 0.54);
+  --glass-subtle: rgba(255, 255, 255, 0.44);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-shadow: 0 8px 28px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+  --glass-overlay-bg: rgba(255, 255, 255, 0.92);
+  --glass-overlay-border: rgba(255, 255, 255, 0.95);
+  --glass-overlay-shadow: 0 14px 36px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --glass-glow-a: color-mix(in srgb, var(--accent) 34%, transparent);
+  --glass-glow-b: color-mix(in srgb, #38bdf8 26%, transparent);
+  --glass-glow-c: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 html[data-style="glass"][data-theme="ink"],
 html[data-style="glass"][data-theme="ocean"],
 html[data-style="glass"][data-theme="forest"] {
-  --glass-surface: rgba(24, 28, 38, 0.66);
-  --glass-subtle: rgba(255, 255, 255, 0.08);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-surface: rgba(22, 27, 38, 0.46);
+  --glass-subtle: rgba(255, 255, 255, 0.09);
+  --glass-border: rgba(255, 255, 255, 0.20);
+  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  --glass-overlay-bg: rgba(20, 24, 34, 0.94);
+  --glass-overlay-border: rgba(255, 255, 255, 0.22);
+  --glass-overlay-shadow: 0 16px 40px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --glass-glow-a: color-mix(in srgb, var(--accent) 36%, transparent);
+  --glass-glow-b: color-mix(in srgb, #6366f1 30%, transparent);
+  --glass-glow-c: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 html[data-style="glass"] body {
+  min-height: 100dvh;
   background-color: var(--bg-canvas);
   background-image:
-    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 46%),
-    radial-gradient(circle at 88% 22%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 42%),
-    radial-gradient(circle at 50% 90%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 50%);
+    radial-gradient(ellipse 68% 42% at 10% 8%, var(--glass-glow-a), transparent 65%),
+    radial-gradient(ellipse 58% 38% at 92% 18%, var(--glass-glow-b), transparent 62%),
+    radial-gradient(ellipse 65% 40% at 52% 86%, var(--glass-glow-c), transparent 65%);
   background-attachment: fixed;
 }
 
 html[data-style="glass"] .app-header,
-html[data-style="glass"] .card,
-html[data-style="glass"] .settings-popover,
-html[data-style="glass"] .about-dialog {
+html[data-style="glass"] .card {
   background: var(--glass-surface);
   border-color: var(--glass-border);
   box-shadow: var(--glass-shadow);
+}
+
+html[data-style="glass"] .settings-popover,
+html[data-style="glass"] .about-dialog {
+  background: var(--glass-overlay-bg);
+  border-color: var(--glass-overlay-border);
+  box-shadow: var(--glass-overlay-shadow);
 }
 
 html[data-style="glass"] .search-box,
@@ -2198,11 +2216,15 @@ html[data-style="glass"] .style-option.is-selected {
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html[data-style="glass"] .app-header,
   html[data-style="glass"] .card,
-  html[data-style="glass"] .search-box,
+  html[data-style="glass"] .search-box {
+    -webkit-backdrop-filter: blur(16px) saturate(1.45);
+    backdrop-filter: blur(16px) saturate(1.45);
+  }
+
   html[data-style="glass"] .settings-popover,
   html[data-style="glass"] .about-dialog {
-    -webkit-backdrop-filter: blur(12px) saturate(1.18);
-    backdrop-filter: blur(12px) saturate(1.18);
+    -webkit-backdrop-filter: blur(22px) saturate(1.35);
+    backdrop-filter: blur(22px) saturate(1.35);
   }
 }
 
