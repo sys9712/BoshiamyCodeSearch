@@ -2,10 +2,12 @@ import { splitCharacters } from "../core/search";
 
 export type WindowMode = "tray" | "standalone" | "web";
 export type ThemeId = "paper" | "sky" | "sage" | "ink" | "ocean" | "forest";
+export type UiStyle = "flat" | "neumorphic" | "glass";
 export type ZhuyinLayout = "sequential" | "daqian";
 
 export interface StoredPreferences {
   theme?: ThemeId;
+  uiStyle?: UiStyle;
   zhuyinLayout?: ZhuyinLayout;
   autoClipboard?: boolean;
   globalShortcut?: string;
@@ -33,6 +35,8 @@ export interface PlatformBridge {
   onPreferencesChanged(cb: (prefs: StoredPreferences) => void): () => void;
   getTheme(): ThemeId | "system";
   setTheme(pref: ThemeId): void;
+  getUiStyle(): UiStyle;
+  setUiStyle(style: UiStyle): void;
   getZhuyinLayout(): ZhuyinLayout;
   setZhuyinLayout(layout: ZhuyinLayout): void;
   getAutoClipboard(): boolean;
@@ -50,6 +54,7 @@ export interface PlatformBridge {
 const KEYS = {
   theme: "bcsapp-theme",
   legacyTheme: "boshiamy-theme",
+  uiStyle: "bcsapp-ui-style",
   zhuyinLayout: "bcsapp-zhuyin-layout",
   autoClipboard: "bcsapp-auto-clipboard",
   globalShortcut: "bcsapp-global-shortcut",
@@ -59,6 +64,7 @@ const KEYS = {
 
 export const DEFAULT_GLOBAL_SHORTCUT = "Alt+Shift+B";
 const VALID_THEMES = new Set<string>(["paper", "sky", "sage", "ink", "ocean", "forest"]);
+const VALID_UI_STYLES = new Set<string>(["flat", "neumorphic", "glass"]);
 
 type ExtensionEnv = "extension-popup" | "extension-sidepanel" | "extension-tab";
 
@@ -175,6 +181,11 @@ function parseThemeValue(raw: unknown): ThemeId | null {
   return null;
 }
 
+function parseUiStyleValue(raw: unknown): UiStyle | null {
+  if (typeof raw === "string" && VALID_UI_STYLES.has(raw)) return raw as UiStyle;
+  return null;
+}
+
 function parseLayoutValue(raw: unknown): ZhuyinLayout | null {
   if (raw === "daqian" || raw === "sequential") return raw;
   return null;
@@ -186,6 +197,12 @@ function buildPrefDiffFromRaw(key: string, raw: unknown): StoredPreferences | nu
     if (t) {
       safeSet(KEYS.theme, t);
       return { theme: t };
+    }
+  } else if (key === KEYS.uiStyle) {
+    const style = parseUiStyleValue(raw);
+    if (style) {
+      safeSet(KEYS.uiStyle, style);
+      return { uiStyle: style };
     }
   } else if (key === KEYS.zhuyinLayout) {
     const layout = parseLayoutValue(raw);
@@ -224,6 +241,11 @@ function readStoredTheme(): ThemeId | "system" {
   if (raw === "dark") return "ink";
   if (raw && VALID_THEMES.has(raw)) return raw as ThemeId;
   return "system";
+}
+
+function readStoredUiStyle(): UiStyle {
+  const raw = safeGet(KEYS.uiStyle);
+  return raw && VALID_UI_STYLES.has(raw) ? (raw as UiStyle) : "flat";
 }
 
 function readStoredZhuyinLayout(): ZhuyinLayout {
@@ -534,6 +556,12 @@ export function createPlatformBridge(): PlatformBridge {
       safeSet(KEYS.theme, pref);
       mirrorToChrome(KEYS.theme, pref);
       broadcast({ theme: pref });
+    },
+    getUiStyle: readStoredUiStyle,
+    setUiStyle(style: UiStyle): void {
+      safeSet(KEYS.uiStyle, style);
+      mirrorToChrome(KEYS.uiStyle, style);
+      broadcast({ uiStyle: style });
     },
     getZhuyinLayout: readStoredZhuyinLayout,
     setZhuyinLayout(layout: ZhuyinLayout): void {

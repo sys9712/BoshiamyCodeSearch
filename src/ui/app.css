@@ -2045,3 +2045,164 @@ body[data-env="android"] .zk-key {
     font-size: 13px;
   }
 }
+
+/* UI style selector (flat / neumorphic / glass) */
+.style-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.style-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.style-option:hover {
+  background: var(--bg-subtle);
+}
+
+.style-option.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  border-color: var(--accent);
+}
+
+/* Style 2: Neumorphism / Soft UI */
+html[data-style="neumorphic"] {
+  --neu-raised: 4px 4px 10px rgba(0, 0, 0, 0.11), -4px -4px 10px rgba(255, 255, 255, 0.82);
+  --neu-raised-sm: 2px 2px 6px rgba(0, 0, 0, 0.10), -2px -2px 6px rgba(255, 255, 255, 0.78);
+  --neu-inset: inset 3px 3px 6px rgba(0, 0, 0, 0.09), inset -3px -3px 6px rgba(255, 255, 255, 0.80);
+  --neu-border: rgba(0, 0, 0, 0.04);
+}
+
+html[data-style="neumorphic"][data-theme="ink"],
+html[data-style="neumorphic"][data-theme="ocean"],
+html[data-style="neumorphic"][data-theme="forest"] {
+  --neu-raised: 5px 5px 12px rgba(0, 0, 0, 0.52), -4px -4px 10px rgba(255, 255, 255, 0.05);
+  --neu-raised-sm: 3px 3px 7px rgba(0, 0, 0, 0.46), -2px -2px 6px rgba(255, 255, 255, 0.05);
+  --neu-inset: inset 3px 3px 7px rgba(0, 0, 0, 0.48), inset -3px -3px 6px rgba(255, 255, 255, 0.045);
+  --neu-border: rgba(255, 255, 255, 0.04);
+}
+
+html[data-style="neumorphic"] .app-header {
+  background: var(--bg-canvas);
+  border-bottom-color: var(--neu-border);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+}
+
+html[data-style="neumorphic"] .card,
+html[data-style="neumorphic"] .settings-popover,
+html[data-style="neumorphic"] .about-dialog {
+  background: var(--bg-canvas);
+  border-color: var(--neu-border);
+  box-shadow: var(--neu-raised);
+}
+
+html[data-style="neumorphic"] .search-box,
+html[data-style="neumorphic"] .glyph-box,
+html[data-style="neumorphic"] .nav-tabs {
+  background: var(--bg-canvas);
+  border-color: var(--neu-border);
+  box-shadow: var(--neu-inset);
+}
+
+html[data-style="neumorphic"] .code-chip,
+html[data-style="neumorphic"] .zk-key,
+html[data-style="neumorphic"] .example-chip,
+html[data-style="neumorphic"] .nav-tab.is-active,
+html[data-style="neumorphic"] .theme-option,
+html[data-style="neumorphic"] .layout-option,
+html[data-style="neumorphic"] .style-option {
+  border-color: var(--neu-border);
+  box-shadow: var(--neu-raised-sm);
+}
+
+html[data-style="neumorphic"] .code-chip:active,
+html[data-style="neumorphic"] .zk-key:active,
+html[data-style="neumorphic"] .example-chip:active {
+  box-shadow: var(--neu-inset);
+}
+
+html[data-style="neumorphic"] .code-chip.is-highlighted,
+html[data-style="neumorphic"] .code-chip.is-fastest:not(.is-highlighted),
+html[data-style="neumorphic"] .theme-option.is-selected,
+html[data-style="neumorphic"] .layout-option.is-selected,
+html[data-style="neumorphic"] .style-option.is-selected {
+  border-color: var(--accent);
+}
+
+/* Style 3: Glassmorphism */
+html[data-style="glass"] {
+  --glass-surface: rgba(255, 255, 255, 0.72);
+  --glass-subtle: rgba(255, 255, 255, 0.56);
+  --glass-border: rgba(255, 255, 255, 0.65);
+  --glass-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+html[data-style="glass"][data-theme="ink"],
+html[data-style="glass"][data-theme="ocean"],
+html[data-style="glass"][data-theme="forest"] {
+  --glass-surface: rgba(24, 28, 38, 0.66);
+  --glass-subtle: rgba(255, 255, 255, 0.08);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html[data-style="glass"] body {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 46%),
+    radial-gradient(circle at 88% 22%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 42%),
+    radial-gradient(circle at 50% 90%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 50%);
+  background-attachment: fixed;
+}
+
+html[data-style="glass"] .app-header,
+html[data-style="glass"] .card,
+html[data-style="glass"] .settings-popover,
+html[data-style="glass"] .about-dialog {
+  background: var(--glass-surface);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+html[data-style="glass"] .search-box,
+html[data-style="glass"] .glyph-box,
+html[data-style="glass"] .code-chip,
+html[data-style="glass"] .zk-key,
+html[data-style="glass"] .example-chip,
+html[data-style="glass"] .nav-tabs {
+  background: var(--glass-subtle);
+  border-color: var(--glass-border);
+}
+
+html[data-style="glass"] .code-chip.is-highlighted,
+html[data-style="glass"] .code-chip.is-fastest:not(.is-highlighted),
+html[data-style="glass"] .theme-option.is-selected,
+html[data-style="glass"] .layout-option.is-selected,
+html[data-style="glass"] .style-option.is-selected {
+  border-color: var(--accent);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-style="glass"] .app-header,
+  html[data-style="glass"] .card,
+  html[data-style="glass"] .search-box,
+  html[data-style="glass"] .settings-popover,
+  html[data-style="glass"] .about-dialog {
+    -webkit-backdrop-filter: blur(12px) saturate(1.18);
+    backdrop-filter: blur(12px) saturate(1.18);
+  }
+}
+

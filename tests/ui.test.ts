@@ -5,6 +5,7 @@ import { DataRepository } from "../src/core/dataset";
 import type {
   PlatformBridge,
   ThemeId,
+  UiStyle,
   WindowMode,
   ZhuyinLayout,
 } from "../src/platform/bridge";
@@ -44,6 +45,7 @@ function makeBridge(options?: {
   const mode = options?.mode ?? "standalone";
   const isTauri = options?.isTauri ?? mode !== "web";
   let theme: ThemeId | "system" = "paper";
+  let uiStyle: UiStyle = "flat";
   let layout: ZhuyinLayout = "sequential";
   let autoClipboard = false;
   let globalShortcut = "Alt+Shift+B";
@@ -58,6 +60,9 @@ function makeBridge(options?: {
   const setPinned = vi.fn(async (_p: boolean) => {});
   const setTheme = vi.fn((t: ThemeId) => {
     theme = t;
+  });
+  const setUiStyle = vi.fn((s: UiStyle) => {
+    uiStyle = s;
   });
   const setZhuyinLayout = vi.fn((l: ZhuyinLayout) => {
     layout = l;
@@ -117,6 +122,8 @@ function makeBridge(options?: {
     },
     getTheme: () => theme,
     setTheme,
+    getUiStyle: () => uiStyle,
+    setUiStyle,
     getZhuyinLayout: () => layout,
     setZhuyinLayout,
     getAutoClipboard: () => autoClipboard,
@@ -137,6 +144,7 @@ function makeBridge(options?: {
     hideTray,
     setPinned,
     setTheme,
+    setUiStyle,
     setZhuyinLayout,
     setAutoClipboard,
     setGlobalShortcut,
@@ -156,6 +164,7 @@ afterEach(() => {
   activeApp?.destroy();
   activeApp = null;
   document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-style");
   document.body.innerHTML = "";
 });
 
@@ -367,6 +376,16 @@ describe("BCSapp（查蝦米）UI", () => {
       expect(document.documentElement.getAttribute("data-theme")).toBe(id);
       expect(btn.getAttribute("aria-checked")).toBe("true");
       expect(mock.setTheme).toHaveBeenCalledWith(id);
+    }
+
+    const styleBtns = Array.from(popover.querySelectorAll<HTMLButtonElement>("[data-style-id]"));
+    expect(styleBtns).toHaveLength(3);
+    for (const style of ["flat", "neumorphic", "glass"] as const) {
+      const btn = popover.querySelector<HTMLButtonElement>(`[data-style-id="${style}"]`)!;
+      btn.click();
+      expect(document.documentElement.getAttribute("data-style")).toBe(style);
+      expect(btn.getAttribute("aria-checked")).toBe("true");
+      expect(mock.setUiStyle).toHaveBeenCalledWith(style);
     }
 
     const daqianBtn = popover.querySelector<HTMLButtonElement>('[data-layout-id="daqian"]')!;

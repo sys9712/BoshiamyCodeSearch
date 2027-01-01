@@ -7,6 +7,7 @@ import {
   type PlatformBridge,
   type StoredPreferences,
   type ThemeId,
+  type UiStyle,
   type ZhuyinLayout,
 } from "../platform/bridge";
 import { createIcon } from "./icons";
@@ -48,6 +49,12 @@ export const THEMES: readonly ThemeMeta[] = [
   { id: "ink", name: "墨硯", mode: "暗", swatchBg: "#141210", swatchAccent: "#f59e0b" },
   { id: "ocean", name: "夜海", mode: "暗", swatchBg: "#0f172a", swatchAccent: "#38bdf8" },
   { id: "forest", name: "松夜", mode: "暗", swatchBg: "#0f1814", swatchAccent: "#34d399" },
+];
+
+export const UI_STYLES: ReadonlyArray<{ id: UiStyle; label: string }> = [
+  { id: "flat", label: "標準" },
+  { id: "neumorphic", label: "柔光" },
+  { id: "glass", label: "玻璃" },
 ];
 
 const ZHUYIN_LAYOUTS: ReadonlyArray<{ id: ZhuyinLayout; label: string; hint: string }> = [
@@ -97,6 +104,7 @@ export function mountApp(root: HTMLElement, options: MountOptions): MountedApp {
   let historyTimer: number | undefined;
 
   let currentTheme: ThemeId = resolveInitialTheme(platform.getTheme());
+  let currentUiStyle: UiStyle = platform.getUiStyle();
   let zhuyinLayout: ZhuyinLayout = platform.getZhuyinLayout();
   let autoClipboard: boolean = platform.getAutoClipboard();
   let globalShortcut: string = platform.getGlobalShortcut();
@@ -247,6 +255,27 @@ export function mountApp(root: HTMLElement, options: MountOptions): MountedApp {
     themeGrid.appendChild(btn);
   }
 
+  // UI style selector (flat / neumorphic / glass)
+  const styleGroup = document.createElement("div");
+  styleGroup.className = "style-options";
+  styleGroup.setAttribute("role", "radiogroup");
+  styleGroup.setAttribute("aria-labelledby", "style-group-label");
+  const styleButtons = new Map<UiStyle, HTMLButtonElement>();
+  for (const s of UI_STYLES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "style-option";
+    btn.setAttribute("role", "radio");
+    btn.dataset.styleId = s.id;
+    btn.textContent = s.label;
+    btn.addEventListener("click", () => {
+      applyUiStyle(s.id);
+      platform.setUiStyle(s.id);
+    });
+    styleButtons.set(s.id, btn);
+    styleGroup.appendChild(btn);
+  }
+
   // Zhuyin layout selector
   const layoutGroup = document.createElement("div");
   layoutGroup.className = "layout-options";
@@ -292,6 +321,8 @@ export function mountApp(root: HTMLElement, options: MountOptions): MountedApp {
   settingsPopover.append(
     mkHeading("外觀主題", "theme-group-label"),
     themeGrid,
+    mkHeading("介面質感", "style-group-label"),
+    styleGroup,
     mkHeading("注音鍵盤排列", "layout-group-label"),
     layoutGroup,
     mkHeading("便利功能"),
@@ -577,6 +608,16 @@ export function mountApp(root: HTMLElement, options: MountOptions): MountedApp {
     document.documentElement.setAttribute("data-theme", id);
     for (const [btnId, btn] of themeButtons.entries()) {
       const checked = btnId === id;
+      btn.setAttribute("aria-checked", String(checked));
+      btn.classList.toggle("is-selected", checked);
+    }
+  };
+
+  const applyUiStyle = (style: UiStyle) => {
+    currentUiStyle = style;
+    document.documentElement.setAttribute("data-style", style);
+    for (const [btnId, btn] of styleButtons.entries()) {
+      const checked = btnId === style;
       btn.setAttribute("aria-checked", String(checked));
       btn.classList.toggle("is-selected", checked);
     }
@@ -943,6 +984,7 @@ export function mountApp(root: HTMLElement, options: MountOptions): MountedApp {
 
   const applySyncedPreferences = (prefs: StoredPreferences) => {
     if (prefs.theme && prefs.theme !== currentTheme) applyTheme(prefs.theme);
+    if (prefs.uiStyle && prefs.uiStyle !== currentUiStyle) applyUiStyle(prefs.uiStyle);
     if (prefs.zhuyinLayout && prefs.zhuyinLayout !== zhuyinLayout) {
       applyZhuyinLayout(prefs.zhuyinLayout);
     }
@@ -999,6 +1041,7 @@ export function mountApp(root: HTMLElement, options: MountOptions): MountedApp {
 
   // Init state
   applyTheme(currentTheme);
+  applyUiStyle(currentUiStyle);
   applyZhuyinLayout(zhuyinLayout);
   switchTab("lookup");
 
@@ -1097,6 +1140,8 @@ export function mountApp(root: HTMLElement, options: MountOptions): MountedApp {
     // 同步可能由另一視窗寫入的最新偏好
     const latestTheme = platform.getTheme();
     if (latestTheme !== "system" && latestTheme !== currentTheme) applyTheme(latestTheme);
+    const latestStyle = platform.getUiStyle();
+    if (latestStyle !== currentUiStyle) applyUiStyle(latestStyle);
     const latestLayout = platform.getZhuyinLayout();
     if (latestLayout !== zhuyinLayout) applyZhuyinLayout(latestLayout);
 
